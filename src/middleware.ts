@@ -25,7 +25,27 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  const pathname = request.nextUrl.pathname;
+  const publicRoutes = ["/giris", "/kayit", "/onay-bekleniyor"];
+  const isPublicRoute = publicRoutes.includes(pathname);
+
+  let redirectUrl: URL | null = null;
+  if (!user && !isPublicRoute) {
+    redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/giris";
+    redirectUrl.search = "";
+  } else if (user && (pathname === "/" || pathname === "/giris" || pathname === "/kayit")) {
+    redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/dashboard";
+    redirectUrl.search = "";
+  }
+
+  if (redirectUrl) {
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
+    return redirectResponse;
+  }
 
   return response;
 }
