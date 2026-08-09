@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Kurumsal, sade açık tema. Ana vurgu rengi lacivert tonu (mavi-gri), kırmızı/turuncu
+       yalnızca uyarı ve kritik durumlar için ayrılmıştır (fazla renkli görünmesin diye). */
+    --background: 210 20% 98%;
+    --foreground: 222 30% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 30% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 30% 14%;
+
+    --primary: 217 60% 28%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 222 30% 20%;
+
+    --muted: 210 20% 95%;
+    --muted-foreground: 215 16% 45%;
+
+    --accent: 210 20% 93%;
+    --accent-foreground: 222 30% 18%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 55% 32%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 32 90% 45%;
+    --warning-foreground: 0 0% 100%;
+
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 217 60% 28%;
+
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Puantaj grid'inde yatay kaydırma sırasında ilk sütunu (personel adı) sabitlemek için */
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 10;
+}

@@ -1,0 +1,10 @@
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { Vehicle } from "@/types/domain";
+function map(row: any): Vehicle { return { id: row.id, plate: row.plate, brand: row.brand, model: row.model, year: 0, vehicleType: "diger", isActive: true, assignedTeamId: null, mileage: Number(row.current_km), lastMaintenanceDate: null, nextMaintenanceMileage: null, inspectionDate: row.inspection_date, insuranceDate: row.insurance_date, note: row.notes, createdAt: row.created_at, updatedAt: row.updated_at }; }
+function db(input: Partial<Vehicle>) { const out: Record<string, unknown> = {}; if (input.plate !== undefined) out.plate = input.plate; if (input.brand !== undefined) out.brand = input.brand; if (input.model !== undefined) out.model = input.model; if (input.mileage !== undefined) out.current_km = input.mileage; if (input.inspectionDate !== undefined) out.inspection_date = input.inspectionDate; if (input.insuranceDate !== undefined) out.insurance_date = input.insuranceDate; if (input.note !== undefined) out.notes = input.note; return out; }
+export const vehiclesService = {
+  async list() { const { data, error } = await createSupabaseBrowserClient().from("vehicles").select("*").order("plate"); if (error) throw error; return (data ?? []).map(map); },
+  async create(input: Omit<Vehicle, "id" | "createdAt" | "updatedAt">) { const s = createSupabaseBrowserClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").insert({ ...db(input), created_by: u.user?.id, updated_by: u.user?.id }).select().single(); if (error) throw error; return map(data); },
+  async update(id: string, input: Partial<Vehicle>) { const s = createSupabaseBrowserClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").update({ ...db(input), updated_by: u.user?.id }).eq("id", id).select().single(); if (error) throw error; return map(data); },
+  async remove(): Promise<void> { throw new Error("Production şeması araç silme işlemine izin vermiyor."); },
+};

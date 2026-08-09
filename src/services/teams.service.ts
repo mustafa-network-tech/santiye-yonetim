@@ -1,0 +1,9 @@
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { Team, TeamType } from "@/types/domain";
+function type(value: string): TeamType { const v = value?.toLocaleLowerCase("tr-TR") ?? ""; if (v.includes("kaz")) return "kazi"; if (v.includes("fiber")) return "fiber"; if (v.includes("kablo")) return "kablo"; if (v.includes("aktiv")) return "aktivasyon"; if (v.includes("genel")) return "genel"; return "diger"; }
+export const teamsService = {
+  async list(): Promise<Team[]> { const { data, error } = await createSupabaseBrowserClient().from("daily_work_plan_teams").select("id,team_type,vehicle_plate,chief_personnel_id,chief_name,chief_phone,updated_at,daily_work_plan_team_members(personnel_id)").order("updated_at", { ascending: false }); if (error) throw error; const seen = new Set<string>(); return (data ?? []).filter((r: any) => { const key = `${r.team_type}|${r.chief_personnel_id ?? r.chief_name}`; if (seen.has(key)) return false; seen.add(key); return true; }).map((r: any) => ({ id: r.id, name: `${r.team_type} · ${r.chief_name}`, leaderId: r.chief_personnel_id, phone: r.chief_phone, teamType: type(r.team_type), vehicleId: null, isActive: true, memberIds: (r.daily_work_plan_team_members ?? []).map((m: any) => m.personnel_id).filter(Boolean), createdAt: r.updated_at, updatedAt: r.updated_at })); },
+  async create(_input: Omit<Team, "id" | "createdAt" | "updatedAt">): Promise<Team> { throw new Error("Production şemasında kalıcı ekip tablosu yok; ekipler günlük iş planında snapshot olarak oluşturulur."); },
+  async update(_id: string, _input: Partial<Team>): Promise<Team> { throw new Error("Production şemasında kalıcı ekip tablosu yok; ekipler günlük iş planında snapshot olarak oluşturulur."); },
+  async remove(_id: string): Promise<void> { throw new Error("Production şemasında kalıcı ekip tablosu yok."); },
+};
