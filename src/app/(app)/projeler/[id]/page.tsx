@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Pencil, Trash2, CheckCircle2, XCircle } from "lucide-react";
@@ -25,16 +25,21 @@ export default function ProjeDetayPage() {
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
-    const data = await projectsService.getById(params.id);
-    setProject(data);
-    setLoading(false);
-  }
+    try {
+      const data = await projectsService.getById(params.id);
+      setProject(data);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Proje yüklenemedi.");
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id]);
 
   useEffect(() => {
     load();
-  }, [params.id]);
+  }, [load]);
 
   async function handleUpdate(values: any) {
     try {

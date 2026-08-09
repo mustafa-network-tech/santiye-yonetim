@@ -158,9 +158,12 @@ export default function ZimmetlerPage() {
   const teamName = (id: string | null) => id ? teams.find((t) => t.id === id)?.name : null;
 
   const filtered = useMemo(() => {
+    const getMaterialName = (id: string) => materials.find((m) => m.id === id)?.materialName ?? "-";
+    const getPerson = (id: string | null) => id ? personnel.find((p) => p.id === id) : null;
+    const getTeamName = (id: string | null) => id ? teams.find((t) => t.id === id)?.name : null;
     return assignments.filter((a) => {
       if (!search) return true;
-      const text = `${materialName(a.materialId)} ${personName(a.personnelId)?.firstName ?? ""} ${personName(a.personnelId)?.lastName ?? ""} ${teamName(a.teamId) ?? ""}`.toLowerCase();
+      const text = `${getMaterialName(a.materialId)} ${getPerson(a.personnelId)?.firstName ?? ""} ${getPerson(a.personnelId)?.lastName ?? ""} ${getTeamName(a.teamId) ?? ""}`.toLowerCase();
       return text.includes(search.toLowerCase());
     });
   }, [assignments, search, materials, personnel, teams]);
