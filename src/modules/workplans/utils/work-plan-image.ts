@@ -13,7 +13,7 @@ function line(ctx:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:numb
 function centerText(ctx:CanvasRenderingContext2D,text:string,x:number,y:number,w:number){ctx.textAlign="center";ctx.fillText(text,x+w/2,y);ctx.textAlign="left";}
 
 export async function createWorkPlanImage(input:ImageInput):Promise<Blob>{
-  const rowHeights=input.entries.map(entry=>Math.max(145,105+Math.ceil(entry.memberPersonnelIds.length/2)*32));
+  const rowHeights=input.entries.map(entry=>Math.max(165,115+Math.ceil(entry.memberPersonnelIds.length/2)*48));
   const absenceHeight=input.absences.length?90+input.absences.length*58:0;
   const height=190+58+rowHeights.reduce((sum,value)=>sum+value,0)+absenceHeight+60;
   const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
@@ -41,10 +41,10 @@ export async function createWorkPlanImage(input:ImageInput):Promise<Blob>{
     x=tableX;for(let c=1;c<columns.length;c++){x+=columns[c-1];line(ctx,x,y,x,y+h);}
     const chief=input.personnel.find(person=>person.id===entry.leaderPersonnelId);
     const members=entry.memberPersonnelIds.map(id=>input.personnel.find(person=>person.id===id)).filter((person):person is Personnel=>Boolean(person));
-    ctx.fillStyle="#18202d";ctx.font="700 20px Arial";centerText(ctx,chief?`${chief.firstName} ${chief.lastName}`:"-",tableX,y+32,columns[0]);
-    ctx.font="400 17px Arial";ctx.fillStyle="#536072";centerText(ctx,chief?.phone||"-",tableX,y+58,columns[0]);line(ctx,tableX+18,y+75,tableX+columns[0]-18,y+75);
-    ctx.font="400 17px Arial";ctx.fillStyle="#18202d";
-    members.forEach((person,memberIndex)=>{const half=columns[0]/2;const memberX=tableX+(memberIndex%2)*half;centerText(ctx,`${person.firstName} ${person.lastName} · ${person.position}`,memberX,y+104+Math.floor(memberIndex/2)*31,half);});
+    ctx.fillStyle="#18202d";ctx.font="700 20px Arial";centerText(ctx,chief?`${chief.firstName} ${chief.lastName}`:"-",tableX,y+28,columns[0]);
+    let chiefLine=48;if(chief?.position){ctx.font="400 14px Arial";ctx.fillStyle="#536072";centerText(ctx,`(${chief.position})`,tableX,y+chiefLine,columns[0]);chiefLine+=20;}
+    ctx.font="400 17px Arial";ctx.fillStyle="#536072";centerText(ctx,chief?.phone||"-",tableX,y+chiefLine,columns[0]);const separatorY=y+chiefLine+15;line(ctx,tableX+18,separatorY,tableX+columns[0]-18,separatorY);
+    members.forEach((person,memberIndex)=>{const half=columns[0]/2;const memberX=tableX+(memberIndex%2)*half;const memberY=separatorY+28+Math.floor(memberIndex/2)*48;ctx.font="400 17px Arial";ctx.fillStyle="#18202d";centerText(ctx,`${person.firstName} ${person.lastName}`,memberX,memberY,half);if(person.position){ctx.font="400 13px Arial";ctx.fillStyle="#536072";centerText(ctx,`(${person.position})`,memberX,memberY+19,half);}});
     const vehicle=input.vehicles.find(item=>item.id===entry.vehicleId);const project=input.projects.find(item=>item.id===entry.projectId);
     const values=[vehicle?.plate||"-",entry.teamType||"-",project?.projectName||entry.projectFreeText||"-",project?.projectCode||"-"];
     x=tableX+columns[0];ctx.font="700 18px Arial";ctx.fillStyle="#18202d";

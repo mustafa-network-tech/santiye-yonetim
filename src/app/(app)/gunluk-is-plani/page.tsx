@@ -226,6 +226,8 @@ export default function GunlukIsPlaniPage() {
               personnel={personnel}
               vehicles={vehicles}
               projects={projects}
+              unavailablePersonnelIds={new Set(entries.flatMap((other,otherIndex)=>otherIndex===idx?[]:[...(other.leaderPersonnelId?[other.leaderPersonnelId]:[]),...other.memberPersonnelIds]))}
+              unavailableVehicleIds={new Set(entries.flatMap((other,otherIndex)=>otherIndex===idx||!other.vehicleId?[]:[other.vehicleId]))}
               onChange={(e) => updateEntry(idx, e)}
               onRemove={() => removeEntry(idx)}
             />
