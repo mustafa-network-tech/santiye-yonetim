@@ -125,10 +125,13 @@ export interface DailyWorkPlan {
   id: string;
   date: string; // YYYY-MM-DD
   entries: DailyWorkPlanTeamEntry[];
+  absences: WorkPlanAbsence[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface WorkPlanAbsence { personnelId:string; fullName:string; status:"leave"|"sick_report"; }
 
 export type AttendanceStatus = "worked" | "absent" | "leave" | "report" | "week_off";
 

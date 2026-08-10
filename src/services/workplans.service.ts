@@ -1,9 +1,141 @@
-import {createSupabaseBrowserClient} from "@/lib/supabase/client";
-import {DailyWorkPlan,DailyWorkPlanTeamEntry} from "@/types/domain";
-const selection="*,daily_work_plan_teams(*,daily_work_plan_team_members(*))";
-function map(row:any):DailyWorkPlan{return{id:row.id,date:row.plan_date,createdBy:row.created_by??"",createdAt:row.created_at,updatedAt:row.updated_at,entries:(row.daily_work_plan_teams??[]).sort((a:any,b:any)=>a.sort_order-b.sort_order).map((e:any)=>({id:e.id,teamId:e.id,leaderPersonnelId:e.chief_personnel_id,memberPersonnelIds:(e.daily_work_plan_team_members??[]).filter((m:any)=>!m.is_chief).map((m:any)=>m.personnel_id).filter(Boolean),teamType:e.team_type,vehicleId:e.vehicle_id,projectId:e.project_id,projectFreeText:e.project_id?null:`${e.project_code} · ${e.project_name}`,location:e.work_location??"",taskDescription:e.work_description??e.team_type,notes:e.notes}))};}
-export const workPlansService={
-async getByDate(date:string){const{data,error}=await createSupabaseBrowserClient().from("daily_work_plans").select(selection).eq("plan_date",date).maybeSingle();if(error)throw error;return data?map(data):null;},
-async listRecent(limit=14){const{data,error}=await createSupabaseBrowserClient().from("daily_work_plans").select(selection).order("plan_date",{ascending:false}).limit(limit);if(error)throw error;return(data??[]).map(map);},
-async upsert(date:string,entries:Omit<DailyWorkPlanTeamEntry,"id">[],createdBy:string){const s=createSupabaseBrowserClient();for(const e of entries){if(!e.leaderPersonnelId)throw new Error("Her ekip için ekip başı seçilmelidir.");if(!e.vehicleId)throw new Error("Her ekip için araç seçilmelidir.");if(!e.teamType.trim())throw new Error("Ekip türü/adı zorunludur.");}const{data:existing,error:findError}=await s.from("daily_work_plans").select("id").eq("plan_date",date).maybeSingle();if(findError)throw findError;let planId=existing?.id;if(!planId){const{data,error}=await s.from("daily_work_plans").insert({plan_date:date,created_by:createdBy,updated_by:createdBy}).select("id").single();if(error)throw error;planId=data.id;}else{const{error}=await s.from("daily_work_plans").update({updated_by:createdBy}).eq("id",planId);if(error)throw error;const{error:de}=await s.from("daily_work_plan_teams").delete().eq("plan_id",planId);if(de)throw de;}for(let i=0;i<entries.length;i++){const e=entries[i],ids=[e.leaderPersonnelId!,...e.memberPersonnelIds];const[{data:people,error:pErr},{data:vehicle,error:vErr},{data:project,error:prErr}]=await Promise.all([s.from("personnel").select("id,full_name,phone,job_title").in("id",ids),s.from("vehicles").select("plate").eq("id",e.vehicleId!).single(),e.projectId?s.from("projects").select("project_code,name").eq("id",e.projectId).single():Promise.resolve({data:null,error:null})]);if(pErr)throw pErr;if(vErr)throw vErr;if(prErr)throw prErr;const leader=people?.find((p:any)=>p.id===e.leaderPersonnelId);if(!leader?.phone)throw new Error("Ekip başının personel kartında telefon numarası bulunmalıdır.");const free=(e.projectFreeText||"").split(" · ");const{data:team,error}=await s.from("daily_work_plan_teams").insert({plan_id:planId,sort_order:i,project_id:e.projectId,vehicle_id:e.vehicleId,project_code:project?.project_code||free[0]||"Serbest",project_name:project?.name||free.slice(1).join(" · ")||e.projectFreeText||"Serbest Proje",team_type:e.teamType.trim(),vehicle_plate:vehicle.plate,work_location:e.location||null,work_description:e.taskDescription||null,notes:e.notes,chief_personnel_id:leader.id,chief_name:leader.full_name,chief_phone:leader.phone}).select("id").single();if(error)throw error;const ordered=[leader,...e.memberPersonnelIds.map(id=>people?.find((p:any)=>p.id===id)).filter(Boolean)];const{error:me}=await s.from("daily_work_plan_team_members").insert(ordered.map((p:any,index:number)=>({team_id:team.id,sort_order:index,personnel_id:p.id,full_name:p.full_name,phone:index===0?p.phone:null,is_chief:index===0,job_title:p.job_title})));if(me)throw me;}const result=await workPlansService.getByDate(date);if(!result)throw new Error("Plan kaydedilemedi.");return result;},
-async remove(id:string){const{error}=await createSupabaseBrowserClient().from("daily_work_plans").delete().eq("id",id);if(error)throw error;}}
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { DailyWorkPlan, DailyWorkPlanTeamEntry, WorkPlanAbsence } from "@/types/domain";
+
+const selection = "*,daily_work_plan_teams(*,daily_work_plan_team_members(*)),daily_work_plan_absences(*)";
+
+function map(row: any): DailyWorkPlan {
+  return {
+    id: row.id,
+    date: row.plan_date,
+    createdBy: row.created_by ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    entries: (row.daily_work_plan_teams ?? [])
+      .sort((a: any, b: any) => a.sort_order - b.sort_order)
+      .map((entry: any) => ({
+        id: entry.id,
+        teamId: entry.id,
+        leaderPersonnelId: entry.chief_personnel_id,
+        memberPersonnelIds: (entry.daily_work_plan_team_members ?? [])
+          .filter((member: any) => !member.is_chief)
+          .map((member: any) => member.personnel_id)
+          .filter(Boolean),
+        teamType: entry.team_type,
+        vehicleId: entry.vehicle_id,
+        projectId: entry.project_id,
+        projectFreeText: entry.project_id ? null : `${entry.project_code} · ${entry.project_name}`,
+        location: entry.work_location ?? "",
+        taskDescription: entry.work_description ?? entry.team_type,
+        notes: entry.notes,
+      })),
+    absences: (row.daily_work_plan_absences ?? []).map((absence: any) => ({
+      personnelId: absence.personnel_id,
+      fullName: absence.full_name,
+      status: absence.status,
+    })),
+  };
+}
+
+export const workPlansService = {
+  async getByDate(date: string) {
+    const { data, error } = await createSupabaseBrowserClient()
+      .from("daily_work_plans").select(selection).eq("plan_date", date).maybeSingle();
+    if (error) throw error;
+    return data ? map(data) : null;
+  },
+
+  async listRecent(limit = 14) {
+    const { data, error } = await createSupabaseBrowserClient()
+      .from("daily_work_plans").select(selection).order("plan_date", { ascending: false }).limit(limit);
+    if (error) throw error;
+    return (data ?? []).map(map);
+  },
+
+  async upsert(
+    date: string,
+    entries: Omit<DailyWorkPlanTeamEntry, "id">[],
+    createdBy: string,
+    absences: WorkPlanAbsence[] = [],
+  ) {
+    const supabase = createSupabaseBrowserClient();
+    const assignedPersonnel = entries.flatMap((entry) => [entry.leaderPersonnelId, ...entry.memberPersonnelIds]).filter(Boolean);
+    const assignedSet = new Set(assignedPersonnel);
+    if (assignedSet.size !== assignedPersonnel.length) throw new Error("Aynı personel birden fazla ekipte yer alamaz.");
+    if (new Set(entries.map((entry) => entry.vehicleId).filter(Boolean)).size !== entries.filter((entry) => entry.vehicleId).length) {
+      throw new Error("Aynı araç birden fazla ekipte kullanılamaz.");
+    }
+    if (new Set(absences.map((absence) => absence.personnelId)).size !== absences.length) throw new Error("Aynı personel devamsızlık listesine iki kez eklenemez.");
+    if (absences.some((absence) => assignedSet.has(absence.personnelId))) throw new Error("Personel aynı planda hem ekipte hem izinli/raporlu olamaz.");
+
+    for (const entry of entries) {
+      if (!entry.leaderPersonnelId) throw new Error("Her ekip için ekip başı seçilmelidir.");
+      if (!entry.vehicleId) throw new Error("Her ekip için araç seçilmelidir.");
+      if (!entry.teamType.trim()) throw new Error("Ekip türü/adı zorunludur.");
+    }
+
+    const { data: existing, error: findError } = await supabase.from("daily_work_plans").select("id").eq("plan_date", date).maybeSingle();
+    if (findError) throw findError;
+    let planId = existing?.id;
+    if (!planId) {
+      const { data, error } = await supabase.from("daily_work_plans")
+        .insert({ plan_date: date, created_by: createdBy, updated_by: createdBy }).select("id").single();
+      if (error) throw error;
+      planId = data.id;
+    } else {
+      const { error } = await supabase.from("daily_work_plans").update({ updated_by: createdBy }).eq("id", planId);
+      if (error) throw error;
+      const { error: teamDeleteError } = await supabase.from("daily_work_plan_teams").delete().eq("plan_id", planId);
+      if (teamDeleteError) throw teamDeleteError;
+      const { error: absenceDeleteError } = await supabase.from("daily_work_plan_absences").delete().eq("work_plan_id", planId);
+      if (absenceDeleteError) throw absenceDeleteError;
+    }
+
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+      const personnelIds = [entry.leaderPersonnelId!, ...entry.memberPersonnelIds];
+      const [{ data: people, error: peopleError }, { data: vehicle, error: vehicleError }, { data: project, error: projectError }] = await Promise.all([
+        supabase.from("personnel").select("id,full_name,phone,job_title").in("id", personnelIds),
+        supabase.from("vehicles").select("plate").eq("id", entry.vehicleId!).single(),
+        entry.projectId ? supabase.from("projects").select("project_code,name").eq("id", entry.projectId).single() : Promise.resolve({ data: null, error: null }),
+      ]);
+      if (peopleError) throw peopleError;
+      if (vehicleError) throw vehicleError;
+      if (projectError) throw projectError;
+      const leader = people?.find((person: any) => person.id === entry.leaderPersonnelId);
+      if (!leader?.phone) throw new Error("Ekip başının personel kartında telefon numarası bulunmalıdır.");
+      const freeProject = (entry.projectFreeText || "").split(" · ");
+      const { data: team, error } = await supabase.from("daily_work_plan_teams").insert({
+        plan_id: planId, sort_order: index, project_id: entry.projectId, vehicle_id: entry.vehicleId,
+        project_code: project?.project_code || freeProject[0] || "Serbest",
+        project_name: project?.name || freeProject.slice(1).join(" · ") || entry.projectFreeText || "Serbest Proje",
+        team_type: entry.teamType.trim(), vehicle_plate: vehicle.plate,
+        work_location: entry.location || null, work_description: entry.taskDescription || null, notes: entry.notes,
+        chief_personnel_id: leader.id, chief_name: leader.full_name, chief_phone: leader.phone,
+      }).select("id").single();
+      if (error) throw error;
+      const orderedPeople = [leader, ...entry.memberPersonnelIds.map((id) => people?.find((person: any) => person.id === id)).filter(Boolean)];
+      const { error: memberError } = await supabase.from("daily_work_plan_team_members").insert(
+        orderedPeople.map((person: any, memberIndex: number) => ({
+          team_id: team.id, sort_order: memberIndex, personnel_id: person.id, full_name: person.full_name,
+          phone: memberIndex === 0 ? person.phone : null, is_chief: memberIndex === 0, job_title: person.job_title,
+        })),
+      );
+      if (memberError) throw memberError;
+    }
+
+    if (absences.length) {
+      const { error } = await supabase.from("daily_work_plan_absences").insert(absences.map((absence) => ({
+        work_plan_id: planId, personnel_id: absence.personnelId, full_name: absence.fullName, status: absence.status,
+      })));
+      if (error) throw error;
+    }
+    const result = await workPlansService.getByDate(date);
+    if (!result) throw new Error("Plan kaydedilemedi.");
+    return result;
+  },
+
+  async remove(id: string) {
+    const { error } = await createSupabaseBrowserClient().from("daily_work_plans").delete().eq("id", id);
+    if (error) throw error;
+  },
+};

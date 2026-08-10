@@ -5,7 +5,7 @@ export const personnelSchema = z.object({
   firstName: z.string().min(2, "Ad gerekli"),
   lastName: z.string().min(2, "Soyad gerekli"),
   phone: z.string().min(10, "Geçerli bir telefon girin"),
-  position: z.string().min(2, "Görev gerekli"),
+  position: z.string().trim().max(120, "Görev en fazla 120 karakter olabilir"),
   teamId: z.string().nullable(),
   isTeamLeader: z.boolean(),
   hireDate: z.string().min(1, "İşe giriş tarihi gerekli"),
