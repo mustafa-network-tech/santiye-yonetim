@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,14 +14,13 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PermissionGate } from "@/components/shared/permission-gate";
 import { PersonnelForm } from "@/modules/personnel/components/personnel-form";
 import { emptyPersonnelValues } from "@/modules/personnel/schemas/personnel.schema";
-import { personnelService } from "@/services/personnel.service";
-import { teamsService } from "@/services/teams.service";
-import { Personnel, Team } from "@/types/domain";
+import { personnelService, PersonnelAttendanceSummary } from "@/services/personnel.service";
+import { Personnel } from "@/types/domain";
 import { daysSince, formatDate } from "@/lib/utils";
 
 export function PersonnelListTab() {
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [summaries,setSummaries]=useState<PersonnelAttendanceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("active");
@@ -31,17 +29,15 @@ export function PersonnelListTab() {
 
   async function load() {
     setLoading(true);
-    const [p, t] = await Promise.all([personnelService.list(), teamsService.list()]);
+    const now=new Date();const [p,s]=await Promise.all([personnelService.list(),personnelService.attendanceSummaries(now.getFullYear(),now.getMonth()+1)]);
     setPersonnel(p);
-    setTeams(t);
+    setSummaries(s);
     setLoading(false);
   }
 
   useEffect(() => {
     load();
   }, []);
-
-  const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? "-";
 
   const filtered = useMemo(() => {
     return personnel.filter((p) => {
@@ -119,27 +115,29 @@ export function PersonnelListTab() {
               <TableRow>
                 <TableHead>Ad Soyad</TableHead>
                 <TableHead>Görev</TableHead>
-                <TableHead>Ekip</TableHead>
+                <TableHead>TC Kimlik No</TableHead>
                 <TableHead>Telefon</TableHead>
                 <TableHead>Çalışma Süresi</TableHead>
-                <TableHead>Kalan İzin</TableHead>
+                <TableHead>Maaş</TableHead>
+                <TableHead>Bu Ay Puantaj</TableHead>
+                <TableHead>Yıllık Genel</TableHead>
                 <TableHead>Durum</TableHead>
                 <TableHead className="w-10"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((p) => (
+              {filtered.map((p) => {const s=summaries.find(x=>x.personnel_id===p.id);return (
                 <TableRow key={p.id}>
                   <TableCell className="font-medium">
-                    {p.firstName} {p.lastName} {p.isTeamLeader && <Badge variant="outline" className="ml-1.5 font-normal">Lider</Badge>}
+                    {p.firstName} {p.lastName}
                   </TableCell>
                   <TableCell className="text-muted-foreground">{p.position}</TableCell>
-                  <TableCell className="text-muted-foreground">{teamName(p.teamId)}</TableCell>
+                  <TableCell className="text-muted-foreground">{p.tcIdentityNumber ?? "-"}</TableCell>
                   <TableCell className="text-muted-foreground">{p.phone}</TableCell>
                   <TableCell className="text-muted-foreground">{daysSince(p.hireDate)} gün</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {p.annualLeaveEntitlement - p.leaveUsed} / {p.annualLeaveEntitlement}
-                  </TableCell>
+                  <TableCell className="text-muted-foreground">₺{p.monthlySalary.toLocaleString("tr-TR")}</TableCell>
+                  <TableCell className="text-muted-foreground">{s?.month_worked??0} çalıştı · {s?.month_absent??0} eksik · {s?.month_medical_report??0} rapor</TableCell>
+                  <TableCell className="text-muted-foreground">{s?.year_worked??0} çalıştı · {s?.year_leave??0} izin · {s?.year_medical_report??0} rapor</TableCell>
                   <TableCell>
                     <Badge variant={p.isActive ? "success" : "secondary"}>{p.isActive ? "Aktif" : "Pasif"}</Badge>
                   </TableCell>
@@ -158,7 +156,7 @@ export function PersonnelListTab() {
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+              )})}
             </TableBody>
           </Table>
         </div>
@@ -175,7 +173,7 @@ export function PersonnelListTab() {
         <DialogContent className="max-w-xl">
           <DialogHeader><DialogTitle>Personeli Düzenle</DialogTitle></DialogHeader>
           {selected && (
-            <PersonnelForm defaultValues={selected} onSubmit={handleUpdate} onCancel={() => setSelected(null)} />
+            <PersonnelForm defaultValues={{...selected,tcIdentityNumber:selected.tcIdentityNumber??""}} onSubmit={handleUpdate} onCancel={() => setSelected(null)} />
           )}
         </DialogContent>
       </Dialog>

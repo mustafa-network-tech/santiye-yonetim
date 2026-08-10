@@ -14,11 +14,10 @@ import { PermissionGate } from "@/components/shared/permission-gate";
 import { WorkPlanEntryCard } from "@/modules/workplans/components/work-plan-entry-card";
 import { buildWhatsAppText } from "@/modules/workplans/utils/whatsapp";
 import { workPlansService } from "@/services/workplans.service";
-import { teamsService } from "@/services/teams.service";
 import { personnelService } from "@/services/personnel.service";
 import { vehiclesService } from "@/services/vehicles.service";
 import { projectsService } from "@/services/projects.service";
-import { DailyWorkPlan, DailyWorkPlanTeamEntry, Team, Personnel, Vehicle, Project } from "@/types/domain";
+import { DailyWorkPlan, DailyWorkPlanTeamEntry, Personnel, Vehicle, Project } from "@/types/domain";
 import { useAuth } from "@/hooks/use-auth";
 import { formatDate } from "@/lib/utils";
 
@@ -26,6 +25,9 @@ type DraftEntry = Omit<DailyWorkPlanTeamEntry, "id">;
 
 const emptyEntry: DraftEntry = {
   teamId: "",
+  leaderPersonnelId: null,
+  memberPersonnelIds: [],
+  teamType: "",
   vehicleId: null,
   projectId: null,
   projectFreeText: null,
@@ -41,7 +43,6 @@ export default function GunlukIsPlaniPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [teams, setTeams] = useState<Team[]>([]);
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -51,9 +52,8 @@ export default function GunlukIsPlaniPage() {
   const [whatsappText, setWhatsappText] = useState("");
 
   useEffect(() => {
-    Promise.all([teamsService.list(), personnelService.list(), vehiclesService.list(), projectsService.list()]).then(
-      ([t, p, v, pr]) => {
-        setTeams(t.filter((x) => x.isActive));
+    Promise.all([personnelService.list(), vehiclesService.list(), projectsService.list()]).then(
+      ([p, v, pr]) => {
         setPersonnel(p);
         setVehicles(v.filter((x) => x.isActive));
         setProjects(pr.filter((x) => !x.isArchived));
@@ -125,7 +125,7 @@ export default function GunlukIsPlaniPage() {
       createdAt: "",
       updatedAt: "",
     };
-    const text = buildWhatsAppText(draftPlan, { teams, personnel, vehicles, projects });
+    const text = buildWhatsAppText(draftPlan, { personnel, vehicles, projects });
     setWhatsappText(text);
     setWhatsappOpen(true);
   }
@@ -184,7 +184,6 @@ export default function GunlukIsPlaniPage() {
             <WorkPlanEntryCard
               key={idx}
               entry={entry}
-              teams={teams}
               personnel={personnel}
               vehicles={vehicles}
               projects={projects}

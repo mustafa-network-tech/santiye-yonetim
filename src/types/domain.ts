@@ -65,6 +65,7 @@ export interface Project {
 
 export interface Personnel {
   id: string;
+  tcIdentityNumber: string | null;
   firstName: string;
   lastName: string;
   phone: string;
@@ -76,6 +77,7 @@ export interface Personnel {
   isActive: boolean;
   annualLeaveEntitlement: number;
   leaveUsed: number;
+  monthlySalary: number;
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -108,6 +110,9 @@ export interface Team {
 export interface DailyWorkPlanTeamEntry {
   id: string;
   teamId: string;
+  leaderPersonnelId: string | null;
+  memberPersonnelIds: string[];
+  teamType: string;
   vehicleId: string | null;
   projectId: string | null;
   projectFreeText: string | null; // proje listede yoksa serbest metin

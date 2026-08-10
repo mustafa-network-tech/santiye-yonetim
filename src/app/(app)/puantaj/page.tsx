@@ -1,16 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Save, ChevronLeft, ChevronRight } from "lucide-react";
+import { Save, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter } from "@/components/ui/dialog";
+import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from "@/components/ui/select";
+import { Table,TableBody,TableCell,TableHead,TableHeader,TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGate } from "@/components/shared/permission-gate";
 import { AttendanceGrid, AttendanceCellChange } from "@/modules/attendance/components/attendance-grid";
 import { attendanceService } from "@/services/attendance.service";
 import { personnelService } from "@/services/personnel.service";
+import { payrollService, PayrollRow } from "@/services/payroll.service";
 import { Personnel, AttendanceRecord, AttendanceStatus, ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_SYMBOLS } from "@/types/domain";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -33,15 +39,21 @@ export default function PuantajPage() {
   const [pendingChanges, setPendingChanges] = useState<Map<string, AttendanceStatus>>(new Map());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [payroll,setPayroll]=useState<PayrollRow[]>([]);
+  const [advanceOpen,setAdvanceOpen]=useState(false);
+  const [advancePersonnelId,setAdvancePersonnelId]=useState("");
+  const [advanceAmount,setAdvanceAmount]=useState("");
+  const [advanceNote,setAdvanceNote]=useState("");
 
   const yearMonth = `${year}-${String(month).padStart(2, "0")}`;
   const totalDays = daysInMonth(year, month);
 
   async function load() {
     setLoading(true);
-    const [p, r] = await Promise.all([personnelService.list(), attendanceService.listByMonth(yearMonth)]);
+    const [p, r, payrollRows] = await Promise.all([personnelService.list(), attendanceService.listByMonth(yearMonth),payrollService.getMonthly(year,month)]);
     setPersonnel(p.filter((x) => x.isActive));
     setRecords(r);
+    setPayroll(payrollRows);
     setPendingChanges(new Map());
     setLoading(false);
   }
@@ -74,6 +86,8 @@ export default function PuantajPage() {
     }
   }
 
+  async function handleAdvance(){if(!advancePersonnelId||Number(advanceAmount)<=0)return;try{await payrollService.createAdvance(advancePersonnelId,new Date().toISOString().slice(0,10),Number(advanceAmount),advanceNote||null);toast.success("Avans kaydedildi.");setAdvanceOpen(false);setAdvanceAmount("");setAdvanceNote("");load();}catch(e){toast.error(e instanceof Error?e.message:"Avans kaydedilemedi.");}}
+
   function changeMonth(delta: number) {
     let newMonth = month + delta;
     let newYear = year;
@@ -99,12 +113,12 @@ export default function PuantajPage() {
         title="Puantaj"
         description="Aylık personel devam takibi"
         actions={
-          <PermissionGate permission="attendance.update">
+          <><PermissionGate permission="attendance.update"><Button variant="outline" onClick={()=>setAdvanceOpen(true)}><Plus className="h-4 w-4"/> Avans Ekle</Button></PermissionGate><PermissionGate permission="attendance.update">
             <Button onClick={handleSave} disabled={saving || pendingChanges.size === 0}>
               <Save className="h-4 w-4" />
               {saving ? "Kaydediliyor..." : `Kaydet${pendingChanges.size > 0 ? ` (${pendingChanges.size})` : ""}`}
             </Button>
-          </PermissionGate>
+          </PermissionGate></>
         }
       />
 
@@ -134,6 +148,10 @@ export default function PuantajPage() {
           onCellChange={handleCellChange}
         />
       )}
+
+      <Card className="mt-6"><CardContent className="pt-6"><h2 className="font-semibold mb-3">Aylık Maaş / Hakediş Özeti</h2><div className="overflow-auto"><Table><TableHeader><TableRow><TableHead>Personel</TableHead><TableHead>Maaş</TableHead><TableHead>Eksik Gün</TableHead><TableHead>Rapor</TableHead><TableHead>Mesai Günü</TableHead><TableHead>Avans</TableHead><TableHead>Kesinti</TableHead><TableHead>Alacak</TableHead></TableRow></TableHeader><TableBody>{payroll.map(r=><TableRow key={r.personnel_id}><TableCell className="font-medium">{r.full_name}</TableCell><TableCell>₺{Number(r.monthly_salary).toLocaleString("tr-TR")}</TableCell><TableCell>{r.absence_days}</TableCell><TableCell>{r.report_days}</TableCell><TableCell>{r.overtime_days}</TableCell><TableCell>₺{Number(r.advance_total).toLocaleString("tr-TR")}</TableCell><TableCell>₺{Number(r.absence_deduction).toLocaleString("tr-TR")}</TableCell><TableCell className="font-semibold">₺{Number(r.net_receivable).toLocaleString("tr-TR")}</TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card>
+
+      <Dialog open={advanceOpen} onOpenChange={setAdvanceOpen}><DialogContent><DialogHeader><DialogTitle>Avans Ekle</DialogTitle></DialogHeader><div className="space-y-4"><div className="space-y-1.5"><Label>Personel</Label><Select value={advancePersonnelId} onValueChange={setAdvancePersonnelId}><SelectTrigger><SelectValue placeholder="Personel seçin"/></SelectTrigger><SelectContent>{personnel.map(p=><SelectItem key={p.id} value={p.id}>{p.firstName} {p.lastName}</SelectItem>)}</SelectContent></Select></div><div className="space-y-1.5"><Label>Tutar (₺)</Label><Input type="number" min="0" step="0.01" value={advanceAmount} onChange={e=>setAdvanceAmount(e.target.value)}/></div><div className="space-y-1.5"><Label>Açıklama</Label><Input value={advanceNote} onChange={e=>setAdvanceNote(e.target.value)}/></div></div><DialogFooter><Button variant="outline" onClick={()=>setAdvanceOpen(false)}>Vazgeç</Button><Button onClick={handleAdvance}>Kaydet</Button></DialogFooter></DialogContent></Dialog>
     </div>
   );
 }
