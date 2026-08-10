@@ -94,6 +94,8 @@ export default function GunlukIsPlaniPage() {
     setEntries((prev) => prev.filter((_, i) => i !== idx));
   }
 
+  const assignedPersonnelIds=new Set(entries.flatMap(entry=>[...(entry.leaderPersonnelId?[entry.leaderPersonnelId]:[]),...entry.memberPersonnelIds]));
+
   async function handleSave() {
     if (!profile) return;
     const assignedPersonnel = entries.flatMap((entry) => [
@@ -200,7 +202,7 @@ export default function GunlukIsPlaniPage() {
         <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" />
       </div>
 
-      <Card className="mb-6"><CardContent className="pt-6"><div className="flex items-end gap-2"><div className="flex-1 space-y-1.5"><Label>İzinli / Raporlu Personel</Label><Select value={absencePerson} onValueChange={setAbsencePerson}><SelectTrigger><SelectValue placeholder="Personel seçin"/></SelectTrigger><SelectContent>{personnel.filter(p=>p.isActive&&!absences.some(a=>a.personnelId===p.id)).map(p=><SelectItem key={p.id} value={p.id}>{p.firstName} {p.lastName}</SelectItem>)}</SelectContent></Select></div><Select value={absenceStatus} onValueChange={v=>setAbsenceStatus(v as "leave"|"sick_report")}><SelectTrigger className="w-36"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="leave">İzinli</SelectItem><SelectItem value="sick_report">Raporlu</SelectItem></SelectContent></Select><Button variant="outline" onClick={()=>{const p=personnel.find(x=>x.id===absencePerson);if(p){setAbsences(v=>[...v,{personnelId:p.id,fullName:`${p.firstName} ${p.lastName}`,status:absenceStatus}]);setAbsencePerson("");}}}><UserMinus className="h-4 w-4"/> Ekle</Button></div><div className="mt-3 flex flex-wrap gap-2">{absences.map(a=><span key={a.personnelId} className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm">{a.fullName} · {a.status==="leave"?"İzinli":"Raporlu"}<button onClick={()=>setAbsences(v=>v.filter(x=>x.personnelId!==a.personnelId))}><X className="h-3 w-3"/></button></span>)}</div></CardContent></Card>
+      <Card className="mb-6"><CardContent className="pt-6"><div className="flex items-end gap-2"><div className="flex-1 space-y-1.5"><Label>İzinli / Raporlu Personel</Label><Select value={absencePerson} onValueChange={setAbsencePerson}><SelectTrigger><SelectValue placeholder="Personel seçin"/></SelectTrigger><SelectContent>{personnel.filter(p=>p.isActive&&!assignedPersonnelIds.has(p.id)&&!absences.some(a=>a.personnelId===p.id)).map(p=><SelectItem key={p.id} value={p.id}>{p.firstName} {p.lastName}</SelectItem>)}</SelectContent></Select></div><Select value={absenceStatus} onValueChange={v=>setAbsenceStatus(v as "leave"|"sick_report")}><SelectTrigger className="w-36"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="leave">İzinli</SelectItem><SelectItem value="sick_report">Raporlu</SelectItem></SelectContent></Select><Button variant="outline" disabled={!absencePerson} onClick={()=>{const p=personnel.find(x=>x.id===absencePerson);if(p&&!assignedPersonnelIds.has(p.id)){setAbsences(v=>[...v,{personnelId:p.id,fullName:`${p.firstName} ${p.lastName}`,status:absenceStatus}]);setAbsencePerson("");}}}><UserMinus className="h-4 w-4"/> Ekle</Button></div><div className="mt-3 flex flex-wrap gap-2">{absences.map(a=><span key={a.personnelId} className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-sm">{a.fullName} · {a.status==="leave"?"İzinli":"Raporlu"}<button onClick={()=>setAbsences(v=>v.filter(x=>x.personnelId!==a.personnelId))}><X className="h-3 w-3"/></button></span>)}</div></CardContent></Card>
 
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -226,7 +228,7 @@ export default function GunlukIsPlaniPage() {
               personnel={personnel}
               vehicles={vehicles}
               projects={projects}
-              unavailablePersonnelIds={new Set(entries.flatMap((other,otherIndex)=>otherIndex===idx?[]:[...(other.leaderPersonnelId?[other.leaderPersonnelId]:[]),...other.memberPersonnelIds]))}
+              unavailablePersonnelIds={new Set([...absences.map(absence=>absence.personnelId),...entries.flatMap((other,otherIndex)=>otherIndex===idx?[]:[...(other.leaderPersonnelId?[other.leaderPersonnelId]:[]),...other.memberPersonnelIds])])}
               unavailableVehicleIds={new Set(entries.flatMap((other,otherIndex)=>otherIndex===idx||!other.vehicleId?[]:[other.vehicleId]))}
               onChange={(e) => updateEntry(idx, e)}
               onRemove={() => removeEntry(idx)}

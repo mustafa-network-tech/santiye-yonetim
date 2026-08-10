@@ -35,6 +35,7 @@ export function AttendanceGrid({
   onCellChange: (change: AttendanceCellChange) => void;
 }) {
   const dayList = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => i + 1), [daysInMonth]);
+  const istanbulNow=useMemo(()=>{const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hour12:false}).formatToParts(new Date());const get=(type:string)=>parts.find(part=>part.type===type)?.value??"";return{date:`${get("year")}-${get("month")}-${get("day")}`,hour:Number(get("hour"))};},[]);
 
   function keyFor(personnelId: string, day: number) {
     return `${personnelId}::${yearMonth}-${String(day).padStart(2, "0")}`;
@@ -86,23 +87,19 @@ export function AttendanceGrid({
               {dayList.map((day) => {
                 const status = getStatus(p.id, day);
                 const dirty = isDirty(p.id, day);
+                const dateStr=`${yearMonth}-${String(day).padStart(2,"0")}`;
+                const isSunday=new Date(`${dateStr}T12:00:00`).getDay()===0;
+                const canEdit=dateStr<istanbulNow.date||(dateStr===istanbulNow.date&&istanbulNow.hour>=9);
+                const cellButton=<button disabled={!canEdit} title={!canEdit?"Bu gün için puantaj henüz girilemez":undefined} className={cn("w-full h-8 flex items-center justify-center text-[11px] font-semibold transition-colors",status?STATUS_COLOR[status]:"text-muted-foreground/30",dirty&&"ring-2 ring-inset ring-warning",!canEdit&&"cursor-not-allowed opacity-40 bg-muted/30")}>{status?ATTENDANCE_STATUS_SYMBOLS[status]:"·"}</button>;
                 return (
                   <td key={day} className="border-b border-r p-0 text-center">
-                    <Popover>
+                    {!canEdit?cellButton:<Popover>
                       <PopoverTrigger asChild>
-                        <button
-                          className={cn(
-                            "w-full h-8 flex items-center justify-center text-[11px] font-semibold transition-colors",
-                            status ? STATUS_COLOR[status] : "text-muted-foreground/30",
-                            dirty && "ring-2 ring-inset ring-warning"
-                          )}
-                        >
-                          {status ? ATTENDANCE_STATUS_SYMBOLS[status] : "·"}
-                        </button>
+                        {cellButton}
                       </PopoverTrigger>
                       <PopoverContent className="w-44 p-1.5" align="center">
                         <div className="space-y-0.5">
-                          {(Object.keys(ATTENDANCE_STATUS_LABELS) as AttendanceStatus[]).map((s) => (
+                          {(Object.keys(ATTENDANCE_STATUS_LABELS) as AttendanceStatus[]).filter(s=>s!=="week_off"&&(!isSunday||s==="worked")).map((s) => (
                             <button
                               key={s}
                               onClick={() =>
@@ -122,7 +119,7 @@ export function AttendanceGrid({
                           ))}
                         </div>
                       </PopoverContent>
-                    </Popover>
+                    </Popover>}
                   </td>
                 );
               })}
