@@ -119,8 +119,12 @@ export default function GunlukIsPlaniPage() {
       const teamPeople=new Set(assignedPersonnel);if(absences.some(a=>teamPeople.has(a.personnelId))){toast.error("Personel aynı planda hem ekipte hem izinli/raporlu olamaz.");setSaving(false);return;}
       await workPlansService.upsert(date, entries, profile.id, absences);
       toast.success("Günlük iş planı kaydedildi.");
-    } catch {
-      toast.error("Kaydetme başarısız.");
+    } catch (error) {
+      console.error("Günlük iş planı kaydedilemedi:", error);
+      const message = error instanceof Error && error.message
+        ? error.message
+        : "Kaydetme başarısız. Lütfen tekrar deneyin.";
+      toast.error(message);
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,13 @@
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { DailyWorkPlan, DailyWorkPlanTeamEntry, WorkPlanAbsence } from "@/types/domain";
 
+type SupabaseErrorLike = { message?: string; details?: string; hint?: string; code?: string };
+
+function databaseError(context: string, error: SupabaseErrorLike): Error {
+  const detail = error.details || error.hint || error.message || error.code || "Bilinmeyen veritabanı hatası";
+  return new Error(`${context}: ${detail}`);
+}
+
 const selection = "*,daily_work_plan_teams(*,daily_work_plan_team_members(*)),daily_work_plan_absences(*)";
 
 function map(row: any): DailyWorkPlan {
@@ -46,14 +53,14 @@ export const workPlansService = {
   async getByDate(date: string) {
     const { data, error } = await createSupabaseBrowserClient()
       .from("daily_work_plans").select(selection).eq("plan_date", date).maybeSingle();
-    if (error) throw error;
+    if (error) throw databaseError("Plan okunamadı", error);
     return data ? map(data) : null;
   },
 
   async listRecent(limit = 14) {
     const { data, error } = await createSupabaseBrowserClient()
       .from("daily_work_plans").select(selection).order("plan_date", { ascending: false }).limit(limit);
-    if (error) throw error;
+    if (error) throw databaseError("Plan geçmişi okunamadı", error);
     return (data ?? []).map(map);
   },
 
@@ -61,7 +68,7 @@ export const workPlansService = {
     const { data, error } = await createSupabaseBrowserClient()
       .from("daily_work_plans").select(selection).lt("plan_date", date)
       .order("plan_date", { ascending: false }).limit(1).maybeSingle();
-    if (error) throw error;
+    if (error) throw databaseError("Son plan okunamadı", error);
     return data ? map(data) : null;
   },
 
@@ -85,46 +92,59 @@ export const workPlansService = {
       if (!entry.leaderPersonnelId) throw new Error("Her ekip için ekip başı seçilmelidir.");
       if (!entry.vehicleId) throw new Error("Her ekip için araç seçilmelidir.");
       if (!entry.teamType.trim()) throw new Error("Ekip türü/adı zorunludur.");
-      if (!entry.projectName.trim()) throw new Error("Proje adı zorunludur.");
+      if (entry.projectName.trim().length < 2) throw new Error("Proje adı en az 2 karakter olmalıdır.");
+    }
+
+    const uniquePersonnelIds = [...new Set([...assignedPersonnel, ...absences.map((absence) => absence.personnelId)])] as string[];
+    const uniqueVehicleIds = [...new Set(entries.map((entry) => entry.vehicleId).filter((id): id is string => Boolean(id)))];
+    const [{ data: allPeople, error: allPeopleError }, { data: allVehicles, error: allVehiclesError }] = await Promise.all([
+      supabase.from("personnel").select("id,full_name,phone,job_title").in("id", uniquePersonnelIds),
+      supabase.from("vehicles").select("id,plate").in("id", uniqueVehicleIds),
+    ]);
+    if (allPeopleError) throw databaseError("Personel bilgileri okunamadı", allPeopleError);
+    if (allVehiclesError) throw databaseError("Araç bilgileri okunamadı", allVehiclesError);
+    if ((allPeople ?? []).length !== uniquePersonnelIds.length) throw new Error("Seçilen personellerden biri artık mevcut değil. Sayfayı yenileyip tekrar seçim yapın.");
+    if ((allVehicles ?? []).length !== uniqueVehicleIds.length) throw new Error("Seçilen araçlardan biri artık mevcut değil. Sayfayı yenileyip tekrar seçim yapın.");
+    for (const entry of entries) {
+      const leader = allPeople?.find((person: any) => person.id === entry.leaderPersonnelId);
+      if (!leader?.phone || leader.phone.trim().length < 7) {
+        throw new Error(`${leader?.full_name || "Seçilen ekip başı"} için personel kartında geçerli bir telefon numarası bulunmalıdır.`);
+      }
     }
 
     const { data: existing, error: findError } = await supabase.from("daily_work_plans").select("id").eq("plan_date", date).maybeSingle();
-    if (findError) throw findError;
+    if (findError) throw databaseError("Plan kaydı kontrol edilemedi", findError);
     let planId = existing?.id;
     if (!planId) {
       const { data, error } = await supabase.from("daily_work_plans")
         .insert({ plan_date: date, created_by: createdBy, updated_by: createdBy }).select("id").single();
-      if (error) throw error;
+      if (error) throw databaseError("Günlük plan oluşturulamadı", error);
       planId = data.id;
     } else {
       const { error } = await supabase.from("daily_work_plans").update({ updated_by: createdBy }).eq("id", planId);
-      if (error) throw error;
+      if (error) throw databaseError("Günlük plan güncellenemedi", error);
       const { error: teamDeleteError } = await supabase.from("daily_work_plan_teams").delete().eq("plan_id", planId);
-      if (teamDeleteError) throw teamDeleteError;
+      if (teamDeleteError) throw databaseError("Eski ekip kayıtları yenilenemedi", teamDeleteError);
       const { error: absenceDeleteError } = await supabase.from("daily_work_plan_absences").delete().eq("work_plan_id", planId);
-      if (absenceDeleteError) throw absenceDeleteError;
+      if (absenceDeleteError) throw databaseError("İzinli/raporlu kayıtları yenilenemedi", absenceDeleteError);
     }
 
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index];
       const personnelIds = [entry.leaderPersonnelId!, ...entry.memberPersonnelIds];
-      const [{ data: people, error: peopleError }, { data: vehicle, error: vehicleError }] = await Promise.all([
-        supabase.from("personnel").select("id,full_name,phone,job_title").in("id", personnelIds),
-        supabase.from("vehicles").select("plate").eq("id", entry.vehicleId!).single(),
-      ]);
-      if (peopleError) throw peopleError;
-      if (vehicleError) throw vehicleError;
+      const people = allPeople?.filter((person: any) => personnelIds.includes(person.id));
+      const vehicle = allVehicles?.find((item: any) => item.id === entry.vehicleId);
       const leader = people?.find((person: any) => person.id === entry.leaderPersonnelId);
-      if (!leader?.phone) throw new Error("Ekip başının personel kartında telefon numarası bulunmalıdır.");
+      if (!leader || !vehicle) throw new Error(`${index + 1}. ekipte seçilen personel veya araç artık mevcut değil.`);
       const { data: team, error } = await supabase.from("daily_work_plan_teams").insert({
         plan_id: planId, sort_order: index, project_id: null, vehicle_id: entry.vehicleId,
         project_code: entry.projectCode.trim() || "-",
         project_name: entry.projectName.trim(),
-        team_type: entry.teamType.trim(), vehicle_plate: vehicle.plate,
+        team_type: entry.teamType.trim(), vehicle_plate: vehicle!.plate,
         work_location: entry.location || null, work_description: entry.taskDescription || null, notes: entry.notes,
         chief_personnel_id: leader.id, chief_name: leader.full_name, chief_phone: leader.phone,
       }).select("id").single();
-      if (error) throw error;
+      if (error) throw databaseError(`${index + 1}. ekip kaydedilemedi`, error);
       const orderedPeople = [leader, ...entry.memberPersonnelIds.map((id) => people?.find((person: any) => person.id === id)).filter(Boolean)];
       const { error: memberError } = await supabase.from("daily_work_plan_team_members").insert(
         orderedPeople.map((person: any, memberIndex: number) => ({
@@ -132,14 +152,14 @@ export const workPlansService = {
           phone: memberIndex === 0 ? person.phone : null, is_chief: memberIndex === 0, job_title: person.job_title,
         })),
       );
-      if (memberError) throw memberError;
+      if (memberError) throw databaseError(`${index + 1}. ekibin personelleri kaydedilemedi`, memberError);
     }
 
     if (absences.length) {
       const { error } = await supabase.from("daily_work_plan_absences").insert(absences.map((absence) => ({
         work_plan_id: planId, personnel_id: absence.personnelId, full_name: absence.fullName, status: absence.status,
       })));
-      if (error) throw error;
+      if (error) throw databaseError("İzinli/raporlu personeller kaydedilemedi", error);
     }
     const result = await workPlansService.getByDate(date);
     if (!result) throw new Error("Plan kaydedilemedi.");
@@ -148,6 +168,6 @@ export const workPlansService = {
 
   async remove(id: string) {
     const { error } = await createSupabaseBrowserClient().from("daily_work_plans").delete().eq("id", id);
-    if (error) throw error;
+    if (error) throw databaseError("İş planı silinemedi", error);
   },
 };
