@@ -28,14 +28,9 @@ function map(row: any): DailyWorkPlan {
           .map((member: any) => member.personnel_id)
           .filter(Boolean),
         teamType: entry.team_type,
-        vehicleId: entry.vehicle_id,
-        projectId: null,
-        projectFreeText: entry.project_name,
+        vehicleId: null,
         projectName: entry.project_name,
         projectCode: entry.project_code === "-" ? "" : entry.project_code,
-        location: entry.work_location ?? "",
-        taskDescription: entry.work_description ?? entry.team_type,
-        notes: entry.notes,
         memberSnapshots: (entry.daily_work_plan_team_members ?? [])
           .sort((a: any, b: any) => a.sort_order - b.sort_order)
           .map((member: any) => ({ personnelId: member.personnel_id, fullName: member.full_name, phone: member.phone, jobTitle: member.job_title ?? "", isChief: member.is_chief })),
@@ -137,11 +132,10 @@ export const workPlansService = {
       const leader = people?.find((person: any) => person.id === entry.leaderPersonnelId);
       if (!leader || !vehicle) throw new Error(`${index + 1}. ekipte seçilen personel veya araç artık mevcut değil.`);
       const { data: team, error } = await supabase.from("daily_work_plan_teams").insert({
-        plan_id: planId, sort_order: index, project_id: null, vehicle_id: entry.vehicleId,
+        plan_id: planId, sort_order: index,
         project_code: entry.projectCode.trim() || "-",
         project_name: entry.projectName.trim(),
         team_type: entry.teamType.trim(), vehicle_plate: vehicle!.plate,
-        work_location: entry.location || null, work_description: entry.taskDescription || null, notes: entry.notes,
         chief_personnel_id: leader.id, chief_name: leader.full_name, chief_phone: leader.phone,
       }).select("id").single();
       if (error) throw databaseError(`${index + 1}. ekip kaydedilemedi`, error);

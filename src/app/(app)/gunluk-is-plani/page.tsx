@@ -31,13 +31,8 @@ const emptyEntry: DraftEntry = {
   memberPersonnelIds: [],
   teamType: "",
   vehicleId: null,
-  projectId: null,
-  projectFreeText: null,
   projectName: "",
   projectCode: "",
-  location: "",
-  taskDescription: "",
-  notes: null,
 };
 
 export default function GunlukIsPlaniPage() {
@@ -65,18 +60,18 @@ export default function GunlukIsPlaniPage() {
   const [generatingImage,setGeneratingImage]=useState(false);
 
   useEffect(() => {
-    Promise.all([personnelService.list(), vehiclesService.list()]).then(
-      ([p, v]) => {
-        setPersonnel(p);
-        setVehicles(v.filter((x) => x.isActive));
-      }
-    );
+    personnelService.list().then(setPersonnel);
   }, []);
 
   async function loadPlan(targetDate: string) {
     setLoading(true);
-    const plan = await workPlansService.getByDate(targetDate);
-    setEntries(plan ? plan.entries.map(({ id, ...rest }) => rest) : []);
+    const [plan, vehicleList] = await Promise.all([workPlansService.getByDate(targetDate), vehiclesService.list()]);
+    const activeVehicles = vehicleList.filter((vehicle) => vehicle.isActive);
+    setVehicles(activeVehicles);
+    setEntries(plan ? plan.entries.map(({ id, ...rest }) => ({
+      ...rest,
+      vehicleId: rest.vehicleId || activeVehicles.find((vehicle) => vehicle.plate === rest.vehiclePlateSnapshot)?.id || null,
+    })) : []);
     setAbsences(plan?.absences ?? []);
     setLoading(false);
   }

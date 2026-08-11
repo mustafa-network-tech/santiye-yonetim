@@ -47,7 +47,7 @@ export async function createWorkPlanImage(input:ImageInput):Promise<Blob>{
     ctx.font="400 17px Arial";ctx.fillStyle="#536072";centerText(ctx,chief.phone,tableX,y+chiefLine,columns[0]);const separatorY=y+chiefLine+15;line(ctx,tableX+18,separatorY,tableX+columns[0]-18,separatorY);
     members.forEach((person,memberIndex)=>{const half=columns[0]/2;const memberX=tableX+(memberIndex%2)*half;const memberY=separatorY+28+Math.floor(memberIndex/2)*48;ctx.font="400 17px Arial";ctx.fillStyle="#18202d";centerText(ctx,person.name,memberX,memberY,half);if(person.position){ctx.font="400 13px Arial";ctx.fillStyle="#536072";centerText(ctx,`(${person.position})`,memberX,memberY+19,half);}});
     const vehicle=input.vehicles.find(item=>item.id===entry.vehicleId);
-    const values=[entry.vehiclePlateSnapshot||vehicle?.plate||"-",entry.teamType||"-",entry.projectName||entry.projectFreeText||"-",entry.projectCode.trim()||"-"];
+    const values=[entry.vehiclePlateSnapshot||vehicle?.plate||"-",entry.teamType||"-",entry.projectName||"-",entry.projectCode.trim()||"-"];
     x=tableX+columns[0];ctx.font="700 18px Arial";ctx.fillStyle="#18202d";
     values.forEach((value,valueIndex)=>{ctx.textAlign="left";ctx.fillText(value,x+14,y+h/2+7,columns[valueIndex+1]-28);x+=columns[valueIndex+1];});
     y+=h;
