@@ -19,8 +19,7 @@ import { createWorkPlanImage } from "@/modules/workplans/utils/work-plan-image";
 import { workPlansService } from "@/services/workplans.service";
 import { personnelService } from "@/services/personnel.service";
 import { vehiclesService } from "@/services/vehicles.service";
-import { projectsService } from "@/services/projects.service";
-import { DailyWorkPlan, DailyWorkPlanTeamEntry, Personnel, Vehicle, Project, WorkPlanAbsence } from "@/types/domain";
+import { DailyWorkPlan, DailyWorkPlanTeamEntry, Personnel, Vehicle, WorkPlanAbsence } from "@/types/domain";
 import { useAuth } from "@/hooks/use-auth";
 import { formatDate } from "@/lib/utils";
 
@@ -34,6 +33,8 @@ const emptyEntry: DraftEntry = {
   vehicleId: null,
   projectId: null,
   projectFreeText: null,
+  projectName: "",
+  projectCode: "",
   location: "",
   taskDescription: "",
   notes: null,
@@ -41,7 +42,11 @@ const emptyEntry: DraftEntry = {
 
 export default function GunlukIsPlaniPage() {
   const { profile } = useAuth();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return `${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,"0")}-${String(tomorrow.getDate()).padStart(2,"0")}`;
+  });
   const [entries, setEntries] = useState<DraftEntry[]>([]);
   const [absences,setAbsences]=useState<WorkPlanAbsence[]>([]);
   const [absencePerson,setAbsencePerson]=useState("");
@@ -51,7 +56,6 @@ export default function GunlukIsPlaniPage() {
 
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
   const [history, setHistory] = useState<DailyWorkPlan[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [whatsappOpen, setWhatsappOpen] = useState(false);
@@ -61,11 +65,10 @@ export default function GunlukIsPlaniPage() {
   const [generatingImage,setGeneratingImage]=useState(false);
 
   useEffect(() => {
-    Promise.all([personnelService.list(), vehiclesService.list(), projectsService.list()]).then(
-      ([p, v, pr]) => {
+    Promise.all([personnelService.list(), vehiclesService.list()]).then(
+      ([p, v]) => {
         setPersonnel(p);
         setVehicles(v.filter((x) => x.isActive));
-        setProjects(pr.filter((x) => !x.isArchived));
       }
     );
   }, []);
@@ -87,7 +90,7 @@ export default function GunlukIsPlaniPage() {
   }
 
   function updateEntry(idx: number, entry: DraftEntry) {
-    setEntries((prev) => prev.map((e, i) => (i === idx ? entry : e)));
+    setEntries((prev) => prev.map((e, i) => (i === idx ? { ...entry, memberSnapshots: undefined, vehiclePlateSnapshot: undefined } : e)));
   }
 
   function removeEntry(idx: number) {
@@ -124,16 +127,13 @@ export default function GunlukIsPlaniPage() {
   }
 
   async function handleCopyPreviousDay() {
-    const prevDate = new Date(date);
-    prevDate.setDate(prevDate.getDate() - 1);
-    const prevDateStr = prevDate.toISOString().slice(0, 10);
-    const prevPlan = await workPlansService.getByDate(prevDateStr);
+    const prevPlan = await workPlansService.getLatestBefore(date);
     if (!prevPlan || prevPlan.entries.length === 0) {
-      toast.error("Önceki günde plan bulunamadı.");
+      toast.error("Daha önce kaydedilmiş bir plan bulunamadı.");
       return;
     }
-    setEntries(prevPlan.entries.map(({ id, ...rest }) => rest));
-    toast.success("Önceki günün planı kopyalandı. Kaydetmeyi unutmayın.");
+    setEntries(prevPlan.entries.map(({ id, memberSnapshots, vehiclePlateSnapshot, ...rest }) => rest));
+    toast.success("Son liste şablon olarak getirildi. Kaydettiğinizde seçili tarih için ayrı plan oluşur.");
   }
 
   async function openHistory() {
@@ -152,11 +152,11 @@ export default function GunlukIsPlaniPage() {
       createdAt: "",
       updatedAt: "",
     };
-    const text = buildWhatsAppText(draftPlan, { personnel, vehicles, projects });
+    const text = buildWhatsAppText(draftPlan, { personnel, vehicles });
     setWhatsappText(text);
     setGeneratingImage(true);
     try {
-      const blob=await createWorkPlanImage({date,entries,absences,personnel,vehicles,projects});
+      const blob=await createWorkPlanImage({date,entries,absences,personnel,vehicles});
       if(workPlanImage)URL.revokeObjectURL(workPlanImage);
       setWorkPlanBlob(blob);setWorkPlanImage(URL.createObjectURL(blob));setWhatsappOpen(true);
     } catch {toast.error("İş planı görseli oluşturulamadı.");}
@@ -186,7 +186,7 @@ export default function GunlukIsPlaniPage() {
         actions={
           <>
             <Button variant="outline" onClick={openHistory}><History className="h-4 w-4" /> Geçmiş</Button>
-            <Button variant="outline" onClick={handleCopyPreviousDay}><Copy className="h-4 w-4" /> Önceki Günü Kopyala</Button>
+            <Button variant="outline" onClick={handleCopyPreviousDay}><Copy className="h-4 w-4" /> Son Listeyi Getir</Button>
             <Button variant="outline" onClick={generateWhatsAppText} disabled={generatingImage||entries.length===0}><MessageCircle className="h-4 w-4" /> {generatingImage?"Görsel Hazırlanıyor...":"WhatsApp Görseli"}</Button>
             <PermissionGate permission="work_plans.create">
               <Button onClick={handleSave} disabled={saving}>
@@ -227,7 +227,6 @@ export default function GunlukIsPlaniPage() {
               entry={entry}
               personnel={personnel}
               vehicles={vehicles}
-              projects={projects}
               unavailablePersonnelIds={new Set([...absences.map(absence=>absence.personnelId),...entries.flatMap((other,otherIndex)=>otherIndex===idx?[]:[...(other.leaderPersonnelId?[other.leaderPersonnelId]:[]),...other.memberPersonnelIds])])}
               unavailableVehicleIds={new Set(entries.flatMap((other,otherIndex)=>otherIndex===idx||!other.vehicleId?[]:[other.vehicleId]))}
               onChange={(e) => updateEntry(idx, e)}
@@ -258,17 +257,13 @@ export default function GunlukIsPlaniPage() {
           <DialogHeader><DialogTitle>Geçmiş Planlar</DialogTitle></DialogHeader>
           <div className="space-y-1 max-h-96 overflow-y-auto">
             {history.map((h) => (
-              <button
+              <div
                 key={h.id}
-                onClick={() => {
-                  setDate(h.date);
-                  setHistoryOpen(false);
-                }}
                 className="w-full text-left px-3 py-2 rounded-md hover:bg-accent text-sm flex items-center justify-between"
               >
-                <span>{formatDate(h.date)}</span>
-                <span className="text-xs text-muted-foreground">{h.entries.length} ekip</span>
-              </button>
+                <button className="flex-1 text-left" onClick={() => { setDate(h.date); setHistoryOpen(false); }}><span>{formatDate(h.date)}</span><span className="ml-2 text-xs text-muted-foreground">{h.entries.length} ekip</span></button>
+                <PermissionGate permission="work_plans.delete"><Button variant="ghost" size="sm" className="text-destructive" onClick={async()=>{if(!window.confirm("Bu iş planını silmek istediğinize emin misiniz?"))return;try{await workPlansService.remove(h.id);setHistory(v=>v.filter(p=>p.id!==h.id));if(h.date===date)await loadPlan(date);toast.success("İş planı silindi.");}catch{toast.error("İş planı silinemedi.");}}}>Sil</Button></PermissionGate>
+              </div>
             ))}
             {history.length === 0 && <p className="text-sm text-muted-foreground px-3 py-2">Geçmiş plan bulunamadı.</p>}
           </div>

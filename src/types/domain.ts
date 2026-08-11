@@ -116,9 +116,13 @@ export interface DailyWorkPlanTeamEntry {
   vehicleId: string | null;
   projectId: string | null;
   projectFreeText: string | null; // proje listede yoksa serbest metin
+  projectName: string;
+  projectCode: string;
   location: string;
   taskDescription: string;
   notes: string | null;
+  memberSnapshots?: Array<{ personnelId: string | null; fullName: string; phone: string | null; jobTitle: string; isChief: boolean }>;
+  vehiclePlateSnapshot?: string;
 }
 
 export interface DailyWorkPlan {
