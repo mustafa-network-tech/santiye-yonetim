@@ -1,5 +1,7 @@
 // Operasyonel domain modelleri.
 
+import type { ProjectTypeKey } from "@/types/phase4";
+
 export type ProjectCategory = "BF" | "GF" | "BGFD" | "Kurumsal" | "Diger";
 
 export const PROJECT_CATEGORY_LABELS: Record<ProjectCategory, string> = {
@@ -61,6 +63,16 @@ export interface Project {
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
+  // Aşama 4 takip alanları — mevcut çağrı noktalarını bozmamak için opsiyonel.
+  projectTypeKey?: ProjectTypeKey;
+  progressPercent?: number;
+  sheetCount?: number | null;
+  hpCount?: number | null;
+  isSingleSheet?: boolean;
+  projectDate?: string | null;
+  priorityOrder?: number | null;
+  completedByName?: string | null;
+  currentTeamLeaderName?: string | null;
 }
 
 export interface Personnel {
@@ -186,6 +198,8 @@ export interface Vehicle {
   note: string | null;
   createdAt: string;
   updatedAt: string;
+  // Aşama 5: araca atanan personel. Migration uygulanmadıysa null kalır.
+  assignedPersonnelId?: string | null;
 }
 
 export type MaterialUnit = "adet" | "metre" | "paket" | "kutu" | "kg" | "rulo" | "diger";
@@ -212,6 +226,8 @@ export interface Material {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  // Aşama 5: 'stock' saha sarfı, 'equipment' zimmetlenen ekipman.
+  materialCategory?: "stock" | "equipment";
 }
 
 export type StockMovementType = "in" | "out" | "adjustment";
@@ -242,6 +258,8 @@ export interface Assignment {
   materialId: string;
   personnelId: string | null;
   teamId: string | null;
+  /** Aşama 5: araç zimmeti. */
+  vehicleId?: string | null;
   quantity: number;
   assignedDate: string;
   returnedDate: string | null;

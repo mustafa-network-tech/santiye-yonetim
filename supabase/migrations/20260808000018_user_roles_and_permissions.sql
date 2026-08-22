@@ -13,37 +13,15 @@ alter table public.profiles
   add column if not exists approved_by uuid
     references auth.users (id) on delete set null;
 
--- İlk kurulum: belirlenen ana hesap şantiye şefi olur.
-do $$
-begin
-  if not exists (
-    select 1
-    from public.profiles
-    where id = '61bd2d56-8ea0-4e22-92d1-246742a8f6b4'::uuid
-  ) then
-    raise exception 'Belirlenen şantiye şefi profili bulunamadı: %',
-      '61bd2d56-8ea0-4e22-92d1-246742a8f6b4';
-  end if;
-end $$;
-
-update public.profiles p
+-- Hesap UUID'si kurulum dosyasına gömülmez. Mevcut eski roller güvenli biçimde
+-- onaysız duruma alınır; temiz kurulumda ilk kayıt aşağıdaki handle_new_user()
+-- fonksiyonu tarafından atomik olarak şantiye şefi yapılır.
+update public.profiles
 set
-  role = case
-    when p.id = '61bd2d56-8ea0-4e22-92d1-246742a8f6b4'::uuid
-      then 'site_chief'
-    else 'pending'
-  end,
-  is_approved =
-    p.id = '61bd2d56-8ea0-4e22-92d1-246742a8f6b4'::uuid,
-  approved_at = case
-    when p.id = '61bd2d56-8ea0-4e22-92d1-246742a8f6b4'::uuid
-      then coalesce(p.approved_at, now())
-    else null
-  end,
-  approved_by = case
-    when p.id = '61bd2d56-8ea0-4e22-92d1-246742a8f6b4'::uuid then p.id
-    else null
-  end;
+  role = 'pending',
+  is_approved = false,
+  approved_at = null,
+  approved_by = null;
 
 alter table public.profiles
   add constraint profiles_role_check check (

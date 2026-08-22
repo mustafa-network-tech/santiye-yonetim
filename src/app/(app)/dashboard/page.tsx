@@ -17,7 +17,8 @@ import { vehiclesService } from "@/services/vehicles.service";
 import { inventoryService } from "@/services/inventory.service";
 import { workPlansService } from "@/services/workplans.service";
 import { Project, ProjectCategory, PROJECT_CATEGORY_LABELS, PROJECT_STATUS_LABELS, Material, Vehicle } from "@/types/domain";
-import { formatDate, daysUntil } from "@/lib/utils";
+import { VehicleDocumentAlert, VEHICLE_DOCUMENT_LABELS } from "@/types/phase5";
+import { formatDate } from "@/lib/utils";
 
 interface DashboardData {
   projects: Project[];
@@ -27,10 +28,14 @@ interface DashboardData {
   vehicleCount: number;
   materials: Material[];
   vehicles: Vehicle[];
+  vehicleAlerts: VehicleDocumentAlert[];
   todayTeamCount: number;
 }
 
 const CATEGORIES: ProjectCategory[] = ["BF", "GF", "Kurumsal"];
+
+/** Muayene ve sigorta uyarı eşiği (gün). */
+const VEHICLE_ALERT_WINDOW_DAYS = 15;
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -40,13 +45,14 @@ export default function DashboardPage() {
     async function load() {
       setLoading(true);
       const today = new Date().toISOString().slice(0, 10);
-      const [projects, personnel, teams, vehicles, materials, todayPlan] = await Promise.all([
+      const [projects, personnel, teams, vehicles, materials, todayPlan, vehicleAlerts] = await Promise.all([
         projectsService.list(),
         personnelService.list(),
         teamsService.list(),
         vehiclesService.list(),
         inventoryService.listMaterials(),
         workPlansService.getByDate(today),
+        vehiclesService.listDocumentAlerts(VEHICLE_ALERT_WINDOW_DAYS),
       ]);
       setData({
         projects,
@@ -56,6 +62,7 @@ export default function DashboardPage() {
         vehicleCount: vehicles.filter((v) => v.isActive).length,
         materials,
         vehicles,
+        vehicleAlerts,
         todayTeamCount: todayPlan?.entries.length ?? 0,
       });
       setLoading(false);
@@ -69,10 +76,7 @@ export default function DashboardPage() {
   const completedProjects = data.projects.filter((p) => p.status === "completed");
   const waitingProjects = data.projects.filter((p) => p.status === "waiting" || p.status === "excavation_permit_pending");
   const criticalMaterials = data.materials.filter((m) => m.stockQuantity < m.minimumStock);
-  const upcomingMaintenance = data.vehicles.filter((v) => {
-    const days = daysUntil(v.inspectionDate);
-    return days !== null && days <= 30 && days >= 0;
-  });
+  const vehicleAlerts = data.vehicleAlerts;
 
   const summaryCards = [
     { label: "Toplam Aktif Proje", value: activeProjects.length, icon: FolderKanban, href: "/projeler" },
@@ -197,19 +201,31 @@ export default function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-1.5">
-              <Truck className="h-4 w-4 text-warning" /> Yaklaşan Araç Muayeneleri
+              <Truck className="h-4 w-4 text-warning" /> Araç Muayene / Sigorta Uyarıları
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {upcomingMaintenance.length === 0 && (
-              <p className="text-sm text-muted-foreground">Yaklaşan muayene bulunmuyor.</p>
+            {vehicleAlerts.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Önümüzdeki {VEHICLE_ALERT_WINDOW_DAYS} gün içinde muayene veya sigorta yenilemesi bulunmuyor.
+              </p>
             )}
-            {upcomingMaintenance.map((v) => (
-              <div key={v.id} className="flex items-center justify-between text-sm border-b pb-2 last:border-0 last:pb-0">
-                <span className="text-foreground">{v.plate}</span>
-                <span className="text-xs text-muted-foreground">{formatDate(v.inspectionDate)}</span>
+            {vehicleAlerts.map((alert) => (
+              <div key={`${alert.vehicleId}-${alert.documentType}`} className="flex items-center justify-between text-sm border-b pb-2 last:border-0 last:pb-0">
+                <span className="text-foreground truncate mr-2">{alert.plate} · {VEHICLE_DOCUMENT_LABELS[alert.documentType]}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-muted-foreground">{formatDate(alert.dueDate)}</span>
+                  <Badge variant={alert.daysLeft < 0 ? "destructive" : "warning"}>
+                    {alert.daysLeft < 0 ? `${Math.abs(alert.daysLeft)} gün geçti` : `${alert.daysLeft} gün`}
+                  </Badge>
+                </div>
               </div>
             ))}
+            {vehicleAlerts.length > 0 && (
+              <Link href="/araclar" className="text-xs text-primary hover:underline flex items-center gap-1 mt-2">
+                Tümünü gör <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -22,3 +22,21 @@ export const loginSchema = z.object({
 });
 
 export type LoginFormValues = z.infer<typeof loginSchema>;
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email("Geçerli bir e-posta girin"),
+});
+
+export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
+
+export const updatePasswordSchema = z
+  .object({
+    password: z.string().min(8, "Yeni şifre en az 8 karakter olmalı"),
+    passwordConfirm: z.string(),
+  })
+  .refine((data) => data.password === data.passwordConfirm, {
+    message: "Şifreler eşleşmiyor",
+    path: ["passwordConfirm"],
+  });
+
+export type UpdatePasswordFormValues = z.infer<typeof updatePasswordSchema>;

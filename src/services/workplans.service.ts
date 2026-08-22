@@ -1,5 +1,7 @@
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isMissingSchemaError } from "@/lib/supabase/errors";
 import { DailyWorkPlan, DailyWorkPlanTeamEntry, WorkPlanAbsence } from "@/types/domain";
+import { WorkPlanDraft, WorkPlanMonth, WorkPlanSuggestions } from "@/types/phase5";
 
 type SupabaseErrorLike = { message?: string; details?: string; hint?: string; code?: string };
 
@@ -9,6 +11,26 @@ function databaseError(context: string, error: SupabaseErrorLike): Error {
 }
 
 const selection = "*,daily_work_plan_teams(*,daily_work_plan_team_members(*)),daily_work_plan_absences(*)";
+
+/** Europe/Istanbul takvimine göre bugünün YYYY-MM-DD karşılığı. */
+export function istanbulToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function mapDraft(row: any): WorkPlanDraft {
+  return {
+    id: row.id,
+    title: row.title ?? "",
+    planDate: row.plan_date,
+    notes: row.notes ?? null,
+    teams: Array.isArray(row.teams) ? row.teams : [],
+    absences: Array.isArray(row.absences) ? row.absences : [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 function map(row: any): DailyWorkPlan {
   return {
@@ -160,8 +182,122 @@ export const workPlansService = {
     return result;
   },
 
-  async remove(id: string) {
+  /** Yalnız bugün ve sonrası için tek plan silinebilir; geçmiş planlar ay bazında kaldırılır. */
+  async remove(id: string, planDate?: string) {
+    if (planDate && planDate < istanbulToday()) {
+      throw new Error("Geçmiş tarihli planlar tek tek silinemez. Tamamlanmış ayı toplu silmeyi kullanın.");
+    }
     const { error } = await createSupabaseBrowserClient().from("daily_work_plans").delete().eq("id", id);
     if (error) throw databaseError("İş planı silinemedi", error);
+  },
+
+  /** Kayıt bulunan ay listesi; silme öncesi kaç planın etkileneceğini gösterir. */
+  async listMonths(): Promise<WorkPlanMonth[]> {
+    const supabase = createSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("get_work_plan_months");
+    if (!error) {
+      return ((data ?? []) as any[]).map((row) => ({
+        year: Number(row.year), month: Number(row.month),
+        planCount: Number(row.plan_count ?? 0),
+        firstDate: row.first_date, lastDate: row.last_date,
+        isClosed: row.is_closed === true,
+      }));
+    }
+    if (!isMissingSchemaError(error)) throw databaseError("Plan ayları okunamadı", error);
+
+    const fallback = await supabase.from("daily_work_plans").select("plan_date").order("plan_date", { ascending: false });
+    if (fallback.error) throw databaseError("Plan ayları okunamadı", fallback.error);
+    const today = istanbulToday();
+    const currentMonthStart = `${today.slice(0, 7)}-01`;
+    const buckets = new Map<string, { year: number; month: number; planCount: number; firstDate: string; lastDate: string }>();
+    for (const row of fallback.data ?? []) {
+      const date = String((row as any).plan_date);
+      const key = date.slice(0, 7);
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.planCount += 1;
+        existing.firstDate = date < existing.firstDate ? date : existing.firstDate;
+        existing.lastDate = date > existing.lastDate ? date : existing.lastDate;
+      } else {
+        buckets.set(key, { year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)), planCount: 1, firstDate: date, lastDate: date });
+      }
+    }
+    return [...buckets.values()]
+      .map((bucket) => ({ ...bucket, isClosed: bucket.lastDate < currentMonthStart }))
+      .sort((a, b) => b.year - a.year || b.month - a.month);
+  },
+
+  /**
+   * Tamamlanmış bir aya ait tüm planları tek işlemde siler.
+   * Geri alınamaz; arayüzde onay diyaloğu zorunludur.
+   */
+  async removeMonth(year: number, month: number): Promise<number> {
+    const { data, error } = await createSupabaseBrowserClient()
+      .rpc("delete_work_plans_for_month", { p_year: year, p_month: month });
+    if (error) {
+      if (isMissingSchemaError(error)) throw new Error("Ay bazlı silme için Aşama 5 migration'ı uygulanmalıdır.");
+      throw databaseError("Ay bazlı iş planı silme başarısız", error);
+    }
+    return Number(data ?? 0);
+  },
+
+  /** Ekip türü ve araç plakası önerileri (autocomplete). */
+  async suggestions(): Promise<WorkPlanSuggestions> {
+    const supabase = createSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("get_work_plan_suggestions");
+    if (!error && data) {
+      return {
+        teamTypes: (data.team_types ?? []) as string[],
+        vehiclePlates: (data.vehicle_plates ?? []) as string[],
+      };
+    }
+    if (error && !isMissingSchemaError(error)) throw databaseError("Öneriler okunamadı", error);
+
+    const [teams, vehicles] = await Promise.all([
+      supabase.from("daily_work_plan_teams").select("team_type").limit(500),
+      supabase.from("vehicles").select("plate").order("plate"),
+    ]);
+    const teamTypes = [...new Set((teams.data ?? []).map((row: any) => String(row.team_type ?? "").trim()).filter((value) => value.length > 1))];
+    const vehiclePlates = [...new Set((vehicles.data ?? []).map((row: any) => String(row.plate ?? "").trim()).filter(Boolean))];
+    return { teamTypes, vehiclePlates };
+  },
+
+  async listDrafts(): Promise<WorkPlanDraft[]> {
+    const { data, error } = await createSupabaseBrowserClient()
+      .from("daily_work_plan_drafts").select("*").order("updated_at", { ascending: false }).limit(30);
+    if (error) { if (isMissingSchemaError(error)) return []; throw databaseError("Taslaklar okunamadı", error); }
+    return (data ?? []).map(mapDraft);
+  },
+
+  /** Taslağı kaydeder; aynı taslak güncelleniyorsa id gönderilir (upsert davranışı). */
+  async saveDraft(input: {
+    id?: string | null; title: string; planDate: string; notes: string | null;
+    teams: unknown[]; absences: unknown[];
+  }): Promise<WorkPlanDraft> {
+    const supabase = createSupabaseBrowserClient();
+    const { data: user, error: userError } = await supabase.auth.getUser();
+    if (userError) throw userError;
+    const payload = {
+      title: input.title.trim() || `Taslak · ${input.planDate}`,
+      plan_date: input.planDate,
+      notes: input.notes,
+      teams: input.teams,
+      absences: input.absences,
+      created_by: user.user?.id,
+    };
+    const query = input.id
+      ? supabase.from("daily_work_plan_drafts").update(payload).eq("id", input.id).select().single()
+      : supabase.from("daily_work_plan_drafts").insert(payload).select().single();
+    const { data, error } = await query;
+    if (error) {
+      if (isMissingSchemaError(error)) throw new Error("Taslak kaydı için Aşama 5 migration'ı uygulanmalıdır.");
+      throw databaseError("Taslak kaydedilemedi", error);
+    }
+    return mapDraft(data);
+  },
+
+  async removeDraft(id: string): Promise<void> {
+    const { error } = await createSupabaseBrowserClient().from("daily_work_plan_drafts").delete().eq("id", id);
+    if (error) throw databaseError("Taslak silinemedi", error);
   },
 };

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/shared/page-header";
@@ -27,6 +27,8 @@ interface ProfileFormValues {
 export default function ProfilimPage() {
   const { profile, userPermissions, refresh } = useAuth();
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [permMap, setPermMap] = useState<Record<PermissionKey, boolean>>({} as Record<PermissionKey, boolean>);
 
   const { register, handleSubmit, reset } = useForm<ProfileFormValues>({
@@ -39,6 +41,33 @@ export default function ProfilimPage() {
       setPermMap(getEffectivePermissionMap(profile, PERMISSION_KEYS, userPermissions));
     }
   }, [profile, userPermissions, reset]);
+
+  useEffect(() => {
+    let active = true;
+    if (!profile?.avatarUrl) {
+      setAvatarUrl(null);
+      return;
+    }
+    authService.getAvatarUrl(profile.avatarUrl)
+      .then((url) => { if (active) setAvatarUrl(url); })
+      .catch(() => { if (active) setAvatarUrl(null); });
+    return () => { active = false; };
+  }, [profile?.avatarUrl]);
+
+  async function handleAvatarChange(file: File | undefined) {
+    if (!profile || !file) return;
+    setUploadingAvatar(true);
+    try {
+      const path = await authService.uploadOwnAvatar(profile.id, file);
+      setAvatarUrl(await authService.getAvatarUrl(path));
+      await refresh();
+      toast.success("Profil fotoğrafı güncellendi.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Profil fotoğrafı yüklenemedi.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
 
   async function onSubmit(values: ProfileFormValues) {
     if (!profile) return;
@@ -64,10 +93,23 @@ export default function ProfilimPage() {
         <Card className="lg:col-span-1">
           <CardContent className="pt-6 flex flex-col items-center text-center">
             <Avatar className="h-20 w-20 mb-3">
+              {avatarUrl && <AvatarImage src={avatarUrl} alt={`${profile.firstName} ${profile.lastName}`} />}
               <AvatarFallback className="bg-primary/10 text-primary text-xl">
                 {initials(profile.firstName, profile.lastName)}
               </AvatarFallback>
             </Avatar>
+            <Label className="mb-3 cursor-pointer">
+              <Input
+                className="hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingAvatar}
+                onChange={(event) => handleAvatarChange(event.target.files?.[0])}
+              />
+              <span className="text-xs text-primary hover:underline">
+                {uploadingAvatar ? "Yükleniyor..." : "Profil fotoğrafını değiştir"}
+              </span>
+            </Label>
             <p className="font-semibold text-foreground">{profile.firstName} {profile.lastName}</p>
             <Badge variant="outline" className="mt-1.5">{ROLE_LABELS[profile.role]}</Badge>
 

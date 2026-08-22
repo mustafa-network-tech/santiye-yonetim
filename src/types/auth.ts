@@ -50,6 +50,14 @@ export const PERMISSION_KEYS = [
   "attendance.create",
   "attendance.update",
 
+  "productions.view",
+  "productions.update",
+  "productions.delete",
+
+  "notes.view",
+  "notes.create",
+  "notes.delete",
+
   "vehicles.view",
   "vehicles.create",
   "vehicles.update",
@@ -104,12 +112,16 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
     "personnel.view",
     "teams.view",
     "attendance.view",
+    "productions.view",
+    "notes.view",
+    "notes.create",
+    "notes.delete",
     "vehicles.view",
     "inventory.view",
     "assignments.view",
     "reports.view",
   ],
-  accounting: ["personnel.view", "attendance.view"],
+  accounting: ["personnel.view", "attendance.view", "notes.view", "notes.create", "notes.delete"],
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -134,6 +146,8 @@ export const MODULE_VIEW_PERMISSION: Record<string, PermissionKey> = {
   personnel: "personnel.view",
   teams: "teams.view",
   attendance: "attendance.view",
+  productions: "productions.view",
+  notes: "notes.view",
   vehicles: "vehicles.view",
   inventory: "inventory.view",
   assignments: "assignments.view",

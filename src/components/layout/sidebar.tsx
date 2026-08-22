@@ -27,7 +27,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
         {visibleItems.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + "/");
+          const active = pathname === item.href || (
+            pathname.startsWith(item.href + "/") &&
+            !NAV_ITEMS.some((other) => other.href !== item.href && pathname.startsWith(other.href))
+          );
           return (
             <Link
               key={item.href}

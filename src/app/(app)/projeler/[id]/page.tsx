@@ -14,8 +14,11 @@ import { PermissionGate } from "@/components/shared/permission-gate";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ProjectStatusBadge, ProjectPriorityBadge } from "@/components/shared/status-badge";
 import { ProjectForm } from "@/modules/projects/components/project-form";
+import { ProjectSheetsPanel } from "@/modules/projects/components/project-sheets-panel";
+import { ProjectCabinetsPanel } from "@/modules/projects/components/project-cabinets-panel";
 import { projectsService } from "@/services/projects.service";
-import { Project, PROJECT_CATEGORY_LABELS } from "@/types/domain";
+import { Project } from "@/types/domain";
+import { PROJECT_TYPE_LABELS, resolveProjectTypeKey } from "@/types/phase4";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 export default function ProjeDetayPage() {
@@ -34,6 +37,17 @@ export default function ProjeDetayPage() {
       toast.error(error instanceof Error ? error.message : "Proje yüklenemedi.");
     } finally {
       setLoading(false);
+    }
+  }, [params.id]);
+
+  // Alt pafta/dolap işlemleri sonrası açık diyaloğu kapatmamak için
+  // iskelet ekranını tetiklemeyen sessiz yenileme kullanılır.
+  const refreshProject = useCallback(async () => {
+    try {
+      const data = await projectsService.getById(params.id);
+      setProject(data);
+    } catch {
+      // Sessiz yenileme hatası kullanıcı akışını kesmez.
     }
   }, [params.id]);
 
@@ -64,6 +78,12 @@ export default function ProjeDetayPage() {
 
   if (loading) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-64" /></div>;
   if (!project) return <p className="text-sm text-muted-foreground">Proje bulunamadı.</p>;
+
+  const projectTypeKey = project.projectTypeKey ?? resolveProjectTypeKey(project.projectType);
+  // Pafta/dolap panelleri yalnızca ilgili türlerde görünür; mevcut serbest
+  // metin türlü ("Diğer") projelerin ekran düzeni değişmez.
+  const showCabinets = projectTypeKey === "BGFD";
+  const showSheets = projectTypeKey === "HP_ODAKLI";
 
   const techFields = [
     { label: "EK", value: project.hasEk },
@@ -107,12 +127,17 @@ export default function ProjeDetayPage() {
           <Card>
             <CardHeader><CardTitle>Genel Bilgiler</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-2 gap-4 text-sm">
-              <InfoField label="Kategori" value={PROJECT_CATEGORY_LABELS[project.category]} />
+              <InfoField label="Proje Türü" value={PROJECT_TYPE_LABELS[projectTypeKey]} />
               <InfoField label="Proje Tipi" value={project.projectType} />
               <InfoField label="Durum" value={<ProjectStatusBadge status={project.status} />} />
               <InfoField label="Öncelik" value={<ProjectPriorityBadge priority={project.priority} />} />
               <InfoField label="Ekip Lideri" value={project.teamLeader ?? "Atanmadı"} />
               <InfoField label="Mevki" value={project.location} />
+              <InfoField label="İlerleme" value={`${project.progressPercent ?? 0}%`} />
+              <InfoField
+                label={project.completedByName ? "Projeyi Bitiren Ekip Başı" : "Devam Eden Ekip Başı"}
+                value={project.completedByName ?? project.currentTeamLeaderName ?? "Atanmadı"}
+              />
             </CardContent>
           </Card>
 
@@ -140,6 +165,18 @@ export default function ProjeDetayPage() {
               ))}
             </CardContent>
           </Card>
+
+          {showSheets && (
+            <ProjectSheetsPanel
+              projectId={params.id}
+              projectTypeKey={projectTypeKey}
+              onChanged={refreshProject}
+            />
+          )}
+
+          {showCabinets && (
+            <ProjectCabinetsPanel projectId={params.id} onChanged={refreshProject} />
+          )}
 
           {project.notes && (
             <Card>

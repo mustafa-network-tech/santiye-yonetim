@@ -111,3 +111,4 @@ $$;
 
 revoke all on function public.get_monthly_payroll(integer,integer) from public,anon;
 grant execute on function public.get_monthly_payroll(integer,integer) to authenticated;
+

@@ -13,21 +13,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PermissionGate } from "@/components/shared/permission-gate";
 import { inventoryService } from "@/services/inventory.service";
 import { Material, MATERIAL_UNIT_LABELS, StockMovement } from "@/types/domain";
+import { MaterialCategory, MATERIAL_CATEGORY_LABELS } from "@/types/phase5";
 import { useAuth } from "@/hooks/use-auth";
 import { formatDateTime } from "@/lib/utils";
 
 interface MaterialFormValues {
   materialCode: string; materialName: string; category: string; unit: Material["unit"];
+  materialCategory: MaterialCategory;
   stockQuantity: number; minimumStock: number; warehouseLocation: string | null; notes: string | null;
 }
 
 const emptyValues: MaterialFormValues = {
-  materialCode: "", materialName: "", category: "", unit: "adet",
+  materialCode: "", materialName: "", category: "", unit: "adet", materialCategory: "stock",
   stockQuantity: 0, minimumStock: 0, warehouseLocation: null, notes: null,
 };
 
@@ -51,9 +54,19 @@ function MaterialForm({ defaultValues, onSubmit, onCancel, isEdit }: {
       </div>
       <div className="space-y-1.5"><Label>Malzeme Adı</Label><Input {...register("materialName", { required: true })} /></div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5"><Label>Kategori</Label><Input {...register("category", { required: true })} /></div>
+        <div className="space-y-1.5">
+          <Label>Malzeme Türü</Label>
+          <Controller control={control} name="materialCategory" render={({ field }) => (
+            <Select value={field.value} onValueChange={field.onChange} disabled={isEdit}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{Object.entries(MATERIAL_CATEGORY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+            </Select>
+          )} />
+          <p className="text-xs text-muted-foreground">Ekipman kalemleri stok giriş/çıkışına girmez; yalnız zimmetlenir.</p>
+        </div>
         <div className="space-y-1.5"><Label>Depo Konumu</Label><Input {...register("warehouseLocation")} /></div>
       </div>
+      <div className="space-y-1.5"><Label>Kategori</Label><Input {...register("category")} /></div>
       <div className="grid grid-cols-2 gap-3">
         {!isEdit && (
           <div className="space-y-1.5"><Label>Başlangıç Stoğu</Label><Input type="number" {...register("stockQuantity", { valueAsNumber: true })} /></div>
@@ -84,9 +97,13 @@ function StockMovementForm({ material, type, onSubmit, onCancel }: {
       </p>
       <div className="space-y-1.5">
         <Label>{type === "adjustment" ? "Yeni Stok Miktarı" : "Miktar"}</Label>
-        <Input type="number" step="any" {...register("quantity", { required: true, valueAsNumber: true })} />
+        <Input type="number" step="any" min={type === "adjustment" ? 0 : 0.001} {...register("quantity", { required: true, valueAsNumber: true })} />
       </div>
-      <div className="space-y-1.5"><Label>Açıklama</Label><Textarea rows={2} {...register("description")} placeholder="Ör. Proje sevkiyatı, tedarikçi teslimatı..." /></div>
+      <div className="space-y-1.5">
+        <Label>{type === "out" ? "Kullanım Yeri (zorunlu)" : "Açıklama"}</Label>
+        <Textarea rows={2} {...register("description", { required: type === "out", minLength: type === "out" ? 2 : 0 })} placeholder={type === "out" ? "Ör. Çanakkale Merkez FTTH sevkiyatı" : "Ör. tedarikçi teslimatı..."} />
+        {type === "out" && <p className="text-xs text-muted-foreground">Stok çıkışında kullanım yeri zorunludur.</p>}
+      </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>Vazgeç</Button>
         <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Kaydediliyor..." : titles[type]}</Button>
@@ -108,8 +125,8 @@ export default function StokPage() {
 
   async function load() {
     setLoading(true);
-    setMaterials(await inventoryService.listMaterials());
-    setLoading(false);
+    try { setMaterials(await inventoryService.listAllMaterials()); }
+    finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
 
@@ -117,10 +134,18 @@ export default function StokPage() {
     () => materials.filter((m) => !search || `${m.materialName} ${m.materialCode} ${m.category}`.toLowerCase().includes(search.toLowerCase())),
     [materials, search]
   );
+  const stockItems = useMemo(() => filtered.filter((m) => (m.materialCategory ?? "stock") === "stock"), [filtered]);
+  const equipmentItems = useMemo(() => filtered.filter((m) => m.materialCategory === "equipment"), [filtered]);
 
   async function handleCreate(v: MaterialFormValues) {
-    try { await inventoryService.createMaterial(v); toast.success("Malzeme eklendi."); setCreateOpen(false); load(); }
-    catch { toast.error("Malzeme eklenemedi."); }
+    try {
+      await inventoryService.createMaterial(v, { category: v.materialCategory });
+      toast.success(v.materialCategory === "equipment" ? "Ekipman kalemi eklendi." : "Malzeme eklendi.");
+      setCreateOpen(false);
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Malzeme eklenemedi.");
+    }
   }
   async function handleUpdate(v: MaterialFormValues) {
     if (!selected) return;
@@ -136,11 +161,85 @@ export default function StokPage() {
       toast.success("Stok hareketi kaydedildi.");
       setMovementDialog(null);
       load();
-    } catch { toast.error("İşlem başarısız."); }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "İşlem başarısız.");
+    }
   }
   async function openHistory(m: Material) {
     setHistoryDialog(m);
     setMovements(await inventoryService.listStockMovements(m.id));
+  }
+
+  /** Ekipman kalemleri stok giriş/çıkış/düzeltme aksiyonlarını göstermez. */
+  function renderTable(list: Material[], category: MaterialCategory) {
+    if (loading) return <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-11" />)}</div>;
+    if (list.length === 0) {
+      return (
+        <EmptyState
+          icon={Package}
+          title={category === "equipment" ? "Ekipman kalemi bulunamadı" : "Malzeme bulunamadı"}
+          description={category === "equipment" ? "Ekipman kalemleri stok hareketine girmez, yalnız zimmet akışında kullanılır." : undefined}
+        />
+      );
+    }
+    return (
+      <div className="border rounded-lg overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Kod</TableHead><TableHead>Malzeme Adı</TableHead><TableHead>Kategori</TableHead>
+              <TableHead>{category === "equipment" ? "Depodaki Miktar" : "Stok"}</TableHead>
+              <TableHead>Min. Stok</TableHead><TableHead>Konum</TableHead><TableHead className="w-52"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.map((m) => {
+              const critical = m.stockQuantity < m.minimumStock;
+              return (
+                <TableRow key={m.id}>
+                  <TableCell className="font-medium">{m.materialCode}</TableCell>
+                  <TableCell>{m.materialName}</TableCell>
+                  <TableCell className="text-muted-foreground">{m.category}</TableCell>
+                  <TableCell>
+                    <Badge variant={critical ? "destructive" : "secondary"}>
+                      {m.stockQuantity} {MATERIAL_UNIT_LABELS[m.unit]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">{m.minimumStock} {MATERIAL_UNIT_LABELS[m.unit]}</TableCell>
+                  <TableCell className="text-muted-foreground">{m.warehouseLocation ?? "-"}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-1 flex-wrap">
+                      {category === "stock" && (
+                        <>
+                          <PermissionGate permission="inventory.stock_in">
+                            <Button size="sm" variant="ghost" onClick={() => setMovementDialog({ material: m, type: "in" })}>
+                              <ArrowDownCircle className="h-3.5 w-3.5 text-success" /> Giriş
+                            </Button>
+                          </PermissionGate>
+                          <PermissionGate permission="inventory.stock_out">
+                            <Button size="sm" variant="ghost" onClick={() => setMovementDialog({ material: m, type: "out" })}>
+                              <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" /> Çıkış
+                            </Button>
+                          </PermissionGate>
+                          <PermissionGate permission="inventory.update">
+                            <Button size="sm" variant="ghost" onClick={() => setMovementDialog({ material: m, type: "adjustment" })}>
+                              Düzelt
+                            </Button>
+                          </PermissionGate>
+                        </>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => openHistory(m)}>
+                        <History className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    );
   }
 
   return (
@@ -160,58 +259,14 @@ export default function StokPage() {
         <Input className="pl-8" placeholder="Malzeme adı, kod veya kategori ara..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      {loading ? (
-        <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-11" />)}</div>
-      ) : filtered.length === 0 ? (
-        <EmptyState icon={Package} title="Malzeme bulunamadı" />
-      ) : (
-        <div className="border rounded-lg overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Kod</TableHead><TableHead>Malzeme Adı</TableHead><TableHead>Kategori</TableHead>
-                <TableHead>Stok</TableHead><TableHead>Min. Stok</TableHead><TableHead>Konum</TableHead><TableHead className="w-52"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((m) => {
-                const critical = m.stockQuantity < m.minimumStock;
-                return (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-medium">{m.materialCode}</TableCell>
-                    <TableCell>{m.materialName}</TableCell>
-                    <TableCell className="text-muted-foreground">{m.category}</TableCell>
-                    <TableCell>
-                      <Badge variant={critical ? "destructive" : "secondary"}>
-                        {m.stockQuantity} {MATERIAL_UNIT_LABELS[m.unit]}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{m.minimumStock} {MATERIAL_UNIT_LABELS[m.unit]}</TableCell>
-                    <TableCell className="text-muted-foreground">{m.warehouseLocation ?? "-"}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1 flex-wrap">
-                        <PermissionGate permission="inventory.stock_in">
-                          <Button size="sm" variant="ghost" onClick={() => setMovementDialog({ material: m, type: "in" })}>
-                            <ArrowDownCircle className="h-3.5 w-3.5 text-success" /> Giriş
-                          </Button>
-                        </PermissionGate>
-                        <PermissionGate permission="inventory.stock_out">
-                          <Button size="sm" variant="ghost" onClick={() => setMovementDialog({ material: m, type: "out" })}>
-                            <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" /> Çıkış
-                          </Button>
-                        </PermissionGate>
-                        <Button size="sm" variant="ghost" onClick={() => openHistory(m)}>
-                          <History className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      <Tabs defaultValue="stock">
+        <TabsList>
+          <TabsTrigger value="stock">Stok ({stockItems.length})</TabsTrigger>
+          <TabsTrigger value="equipment">Ekipman / Zimmet ({equipmentItems.length})</TabsTrigger>
+        </TabsList>
+        <TabsContent value="stock">{renderTable(stockItems, "stock")}</TabsContent>
+        <TabsContent value="equipment">{renderTable(equipmentItems, "equipment")}</TabsContent>
+      </Tabs>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-lg">
@@ -222,7 +277,7 @@ export default function StokPage() {
 
       <Dialog open={!!movementDialog} onOpenChange={(o) => !o && setMovementDialog(null)}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>{movementDialog?.type === "in" ? "Stok Girişi" : "Stok Çıkışı"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{movementDialog?.type === "in" ? "Stok Girişi" : movementDialog?.type === "out" ? "Stok Çıkışı" : "Stok Düzeltme"}</DialogTitle></DialogHeader>
           {movementDialog && (
             <StockMovementForm material={movementDialog.material} type={movementDialog.type} onSubmit={handleMovement} onCancel={() => setMovementDialog(null)} />
           )}

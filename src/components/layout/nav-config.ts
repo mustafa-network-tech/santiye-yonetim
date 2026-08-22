@@ -1,6 +1,7 @@
 import {
   LayoutDashboard, FolderKanban, CalendarDays, Users, ClipboardList,
-  Truck, Package, Wrench, BarChart3, UserCog, Settings, type LucideIcon,
+  Truck, Package, Wrench, BarChart3, UserCog, Settings, Hammer, StickyNote,
+  Search, Archive, History, type LucideIcon,
 } from "lucide-react";
 import { PermissionKey } from "@/types/auth";
 
@@ -17,6 +18,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/gunluk-is-plani", label: "Günlük İş Planı", icon: CalendarDays, permission: "work_plans.view" },
   { href: "/personel", label: "Personel", icon: Users, permission: "personnel.view" },
   { href: "/puantaj", label: "Puantaj", icon: ClipboardList, permission: "attendance.view" },
+  { href: "/puantaj/gecmis", label: "Geçmiş Puantaj", icon: History, permission: "attendance.view" },
+  { href: "/imalatlar", label: "İmalatlar", icon: Hammer, permission: "productions.view" },
+  { href: "/notlar", label: "Paylaşılan Notlar", icon: StickyNote, permission: "notes.view" },
+  { href: "/arama", label: "Global Arama", icon: Search, permission: null },
+  { href: "/proje-arsivi", label: "Proje Arşivi", icon: Archive, permission: "projects.view" },
   { href: "/araclar", label: "Araçlar", icon: Truck, permission: "vehicles.view" },
   { href: "/stok", label: "Malzeme / Stok", icon: Package, permission: "inventory.view" },
   { href: "/zimmetler", label: "Zimmetler", icon: Wrench, permission: "assignments.view" },

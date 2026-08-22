@@ -62,9 +62,11 @@ export function criticalStockCount(materials: Material[]): number {
   return materials.filter((m) => m.stockQuantity <= m.minimumStock).length;
 }
 
-export function upcomingMaintenance(vehicles: Vehicle[], withinDays = 30) {
+/** Muayene veya sigortası eşiğe girmiş araçlar (varsayılan 15 gün). */
+export function upcomingMaintenance(vehicles: Vehicle[], withinDays = 15) {
   return vehicles.filter((v) => {
-    const d = daysUntil(v.inspectionDate);
-    return d !== null && d <= withinDays;
+    const inspection = daysUntil(v.inspectionDate);
+    const insurance = daysUntil(v.insuranceDate);
+    return (inspection !== null && inspection <= withinDays) || (insurance !== null && insurance <= withinDays);
   });
 }

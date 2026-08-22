@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/shared/page-header";
 import { toast } from "sonner";
+import { reportsService, ReportKey } from "@/services/reports.service";
 
-const REPORTS = [
+const REPORTS: Array<{ key: ReportKey; title: string; description: string; icon: typeof FolderKanban }> = [
   { key: "project_status", title: "Proje Durum Raporu", description: "Kategori ve duruma göre proje dağılımı", icon: FolderKanban },
   { key: "attendance", title: "Personel Puantaj Raporu", description: "Seçilen dönem için devam/izin özeti", icon: Users },
   { key: "team_performance", title: "Ekip Performansı", description: "Ekip bazında tamamlanan iş özeti", icon: UsersRound },
@@ -25,9 +26,18 @@ export default function RaporlarPage() {
     return d.toISOString().slice(0, 10);
   });
   const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [exporting, setExporting] = useState<ReportKey | null>(null);
 
-  function handleExport(reportTitle: string) {
-    toast.info(`"${reportTitle}" için Excel/PDF dışa aktarma özelliği yakında eklenecek.`);
+  async function handleExport(reportKey: ReportKey) {
+    setExporting(reportKey);
+    try {
+      await reportsService.export(reportKey, startDate, endDate);
+      toast.success("Excel raporu indirildi.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Rapor oluşturulamadı.");
+    } finally {
+      setExporting(null);
+    }
   }
 
   return (
@@ -60,8 +70,8 @@ export default function RaporlarPage() {
             </CardHeader>
             <CardContent>
               <CardDescription className="mb-3">{r.description}</CardDescription>
-              <Button variant="outline" size="sm" className="w-full" onClick={() => handleExport(r.title)}>
-                <Download className="h-3.5 w-3.5" /> Dışa Aktar
+              <Button variant="outline" size="sm" className="w-full" disabled={exporting !== null} onClick={() => handleExport(r.key)}>
+                <Download className="h-3.5 w-3.5" /> {exporting === r.key ? "Hazırlanıyor..." : "Dışa Aktar"}
               </Button>
             </CardContent>
           </Card>

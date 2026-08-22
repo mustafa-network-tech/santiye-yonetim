@@ -58,7 +58,15 @@ export default function GirisPage() {
                 {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="password">Şifre</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="password">Şifre</Label>
+                  <Link
+                    href="/sifremi-unuttum"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Şifremi unuttum
+                  </Link>
+                </div>
                 <Input id="password" type="password" {...register("password")} />
                 {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
               </div>

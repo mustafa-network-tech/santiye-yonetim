@@ -51,6 +51,22 @@ const PERMISSION_GROUPS: { module: string; label: string; keys: { key: Permissio
     ],
   },
   {
+    module: "productions", label: "İMALATLAR",
+    keys: [
+      { key: "productions.view", label: "Görüntüle" },
+      { key: "productions.update", label: "Ekle / Düzenle" },
+      { key: "productions.delete", label: "Sil" },
+    ],
+  },
+  {
+    module: "notes", label: "PAYLAŞILAN NOTLAR",
+    keys: [
+      { key: "notes.view", label: "Görüntüle" },
+      { key: "notes.create", label: "Ekle" },
+      { key: "notes.delete", label: "Kendi Notunu Sil" },
+    ],
+  },
+  {
     module: "vehicles", label: "ARAÇLAR",
     keys: [
       { key: "vehicles.view", label: "Görüntüle" },
