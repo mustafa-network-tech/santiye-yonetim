@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { registerSchema, RegisterFormValues } from "@/modules/auth/schemas";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 
 export default function KayitPage() {
   const router = useRouter();
@@ -23,8 +23,8 @@ export default function KayitPage() {
 
   async function onSubmit(values: RegisterFormValues) {
     try {
-      const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.auth.signUp({
+      const cloudflare = createCloudflareClient();
+      const { data, error } = await cloudflare.auth.signUp({
         email: values.email,
         password: values.password,
         options: {
@@ -32,13 +32,13 @@ export default function KayitPage() {
         },
       });
       if (error) throw error;
-      // profiles satırı, Supabase'deki handle_new_user() trigger'ı ile otomatik oluşturulur
-      // (bkz. supabase/schema.sql). İlk kullanıcı otomatik site_manager + approved olur,
-      // diğerleri pending olarak başlar.
-      toast.success("Hesabınız oluşturuldu.");
+      // profiles satÄ±rÄ±, Cloudflare'deki handle_new_user() trigger'Ä± ile otomatik oluÅŸturulur
+      // (bkz. cloudflare/schema.sql). Ä°lk kullanÄ±cÄ± otomatik site_manager + approved olur,
+      // diÄŸerleri pending olarak baÅŸlar.
+      toast.success("HesabÄ±nÄ±z oluÅŸturuldu.");
       router.push("/onay-bekleniyor");
     } catch (err: any) {
-      toast.error(err.message ?? "Kayıt sırasında bir hata oluştu.");
+      toast.error(err.message ?? "KayÄ±t sÄ±rasÄ±nda bir hata oluÅŸtu.");
     }
   }
 
@@ -49,15 +49,15 @@ export default function KayitPage() {
           <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary text-primary-foreground mb-3">
             <HardHat className="h-5.5 w-5.5" />
           </div>
-          <h1 className="text-lg font-semibold text-foreground">Şantiye Yönetim Sistemi</h1>
-          <p className="text-sm text-muted-foreground">Yeni hesap oluşturun</p>
+          <h1 className="text-lg font-semibold text-foreground">Åantiye YÃ¶netim Sistemi</h1>
+          <p className="text-sm text-muted-foreground">Yeni hesap oluÅŸturun</p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Kayıt Ol</CardTitle>
+            <CardTitle>KayÄ±t Ol</CardTitle>
             <CardDescription>
-              Kayıt sonrası hesabınız Şantiye Şefi onayına gönderilir.
+              KayÄ±t sonrasÄ± hesabÄ±nÄ±z Åantiye Åefi onayÄ±na gÃ¶nderilir.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -86,12 +86,12 @@ export default function KayitPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Şifre</Label>
+                  <Label htmlFor="password">Åifre</Label>
                   <Input id="password" type="password" {...register("password")} />
                   {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="passwordConfirm">Şifre Tekrar</Label>
+                  <Label htmlFor="passwordConfirm">Åifre Tekrar</Label>
                   <Input id="passwordConfirm" type="password" {...register("passwordConfirm")} />
                   {errors.passwordConfirm && (
                     <p className="text-xs text-destructive">{errors.passwordConfirm.message}</p>
@@ -99,13 +99,13 @@ export default function KayitPage() {
                 </div>
               </div>
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "Kaydediliyor..." : "Kayıt Ol"}
+                {isSubmitting ? "Kaydediliyor..." : "KayÄ±t Ol"}
               </Button>
             </form>
             <p className="text-sm text-muted-foreground text-center mt-4">
-              Zaten hesabınız var mı?{" "}
+              Zaten hesabÄ±nÄ±z var mÄ±?{" "}
               <Link href="/giris" className="text-primary font-medium hover:underline">
-                Giriş yapın
+                GiriÅŸ yapÄ±n
               </Link>
             </p>
           </CardContent>
@@ -114,3 +114,5 @@ export default function KayitPage() {
     </div>
   );
 }
+
+

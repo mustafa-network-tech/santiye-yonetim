@@ -1,18 +1,18 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { isMissingSchemaError } from "@/lib/supabase/errors";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
+import { isMissingSchemaError } from "@/lib/cloudflare/errors";
 import { DailyWorkPlan, DailyWorkPlanTeamEntry, WorkPlanAbsence } from "@/types/domain";
 import { WorkPlanDraft, WorkPlanMonth, WorkPlanSuggestions } from "@/types/phase5";
 
-type SupabaseErrorLike = { message?: string; details?: string; hint?: string; code?: string };
+type CloudflareErrorLike = { message?: string; details?: string; hint?: string; code?: string };
 
-function databaseError(context: string, error: SupabaseErrorLike): Error {
-  const detail = error.details || error.hint || error.message || error.code || "Bilinmeyen veritabanı hatası";
+function databaseError(context: string, error: CloudflareErrorLike): Error {
+  const detail = error.details || error.hint || error.message || error.code || "Bilinmeyen veritabanÄ± hatasÄ±";
   return new Error(`${context}: ${detail}`);
 }
 
 const selection = "*,daily_work_plan_teams(*,daily_work_plan_team_members(*)),daily_work_plan_absences(*)";
 
-/** Europe/Istanbul takvimine göre bugünün YYYY-MM-DD karşılığı. */
+/** Europe/Istanbul takvimine gÃ¶re bugÃ¼nÃ¼n YYYY-MM-DD karÅŸÄ±lÄ±ÄŸÄ±. */
 export function istanbulToday(): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
@@ -68,24 +68,24 @@ function map(row: any): DailyWorkPlan {
 
 export const workPlansService = {
   async getByDate(date: string) {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("daily_work_plans").select(selection).eq("plan_date", date).maybeSingle();
-    if (error) throw databaseError("Plan okunamadı", error);
+    if (error) throw databaseError("Plan okunamadÄ±", error);
     return data ? map(data) : null;
   },
 
   async listRecent(limit = 14) {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("daily_work_plans").select(selection).order("plan_date", { ascending: false }).limit(limit);
-    if (error) throw databaseError("Plan geçmişi okunamadı", error);
+    if (error) throw databaseError("Plan geÃ§miÅŸi okunamadÄ±", error);
     return (data ?? []).map(map);
   },
 
   async getLatestBefore(date: string) {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("daily_work_plans").select(selection).lt("plan_date", date)
       .order("plan_date", { ascending: false }).limit(1).maybeSingle();
-    if (error) throw databaseError("Son plan okunamadı", error);
+    if (error) throw databaseError("Son plan okunamadÄ±", error);
     return data ? map(data) : null;
   },
 
@@ -95,55 +95,55 @@ export const workPlansService = {
     createdBy: string,
     absences: WorkPlanAbsence[] = [],
   ) {
-    const supabase = createSupabaseBrowserClient();
+    const cloudflare = createCloudflareClient();
     const assignedPersonnel = entries.flatMap((entry) => [entry.leaderPersonnelId, ...entry.memberPersonnelIds]).filter(Boolean);
     const assignedSet = new Set(assignedPersonnel);
-    if (assignedSet.size !== assignedPersonnel.length) throw new Error("Aynı personel birden fazla ekipte yer alamaz.");
+    if (assignedSet.size !== assignedPersonnel.length) throw new Error("AynÄ± personel birden fazla ekipte yer alamaz.");
     if (new Set(entries.map((entry) => entry.vehicleId).filter(Boolean)).size !== entries.filter((entry) => entry.vehicleId).length) {
-      throw new Error("Aynı araç birden fazla ekipte kullanılamaz.");
+      throw new Error("AynÄ± araÃ§ birden fazla ekipte kullanÄ±lamaz.");
     }
-    if (new Set(absences.map((absence) => absence.personnelId)).size !== absences.length) throw new Error("Aynı personel devamsızlık listesine iki kez eklenemez.");
-    if (absences.some((absence) => assignedSet.has(absence.personnelId))) throw new Error("Personel aynı planda hem ekipte hem izinli/raporlu olamaz.");
+    if (new Set(absences.map((absence) => absence.personnelId)).size !== absences.length) throw new Error("AynÄ± personel devamsÄ±zlÄ±k listesine iki kez eklenemez.");
+    if (absences.some((absence) => assignedSet.has(absence.personnelId))) throw new Error("Personel aynÄ± planda hem ekipte hem izinli/raporlu olamaz.");
 
     for (const entry of entries) {
-      if (!entry.leaderPersonnelId) throw new Error("Her ekip için ekip başı seçilmelidir.");
-      if (!entry.vehicleId) throw new Error("Her ekip için araç seçilmelidir.");
-      if (!entry.teamType.trim()) throw new Error("Ekip türü/adı zorunludur.");
-      if (entry.projectName.trim().length < 2) throw new Error("Proje adı en az 2 karakter olmalıdır.");
+      if (!entry.leaderPersonnelId) throw new Error("Her ekip iÃ§in ekip baÅŸÄ± seÃ§ilmelidir.");
+      if (!entry.vehicleId) throw new Error("Her ekip iÃ§in araÃ§ seÃ§ilmelidir.");
+      if (!entry.teamType.trim()) throw new Error("Ekip tÃ¼rÃ¼/adÄ± zorunludur.");
+      if (entry.projectName.trim().length < 2) throw new Error("Proje adÄ± en az 2 karakter olmalÄ±dÄ±r.");
     }
 
     const uniquePersonnelIds = [...new Set([...assignedPersonnel, ...absences.map((absence) => absence.personnelId)])] as string[];
     const uniqueVehicleIds = [...new Set(entries.map((entry) => entry.vehicleId).filter((id): id is string => Boolean(id)))];
     const [{ data: allPeople, error: allPeopleError }, { data: allVehicles, error: allVehiclesError }] = await Promise.all([
-      supabase.from("personnel").select("id,full_name,phone,job_title").in("id", uniquePersonnelIds),
-      supabase.from("vehicles").select("id,plate").in("id", uniqueVehicleIds),
+      cloudflare.from("personnel").select("id,full_name,phone,job_title").in("id", uniquePersonnelIds),
+      cloudflare.from("vehicles").select("id,plate").in("id", uniqueVehicleIds),
     ]);
-    if (allPeopleError) throw databaseError("Personel bilgileri okunamadı", allPeopleError);
-    if (allVehiclesError) throw databaseError("Araç bilgileri okunamadı", allVehiclesError);
-    if ((allPeople ?? []).length !== uniquePersonnelIds.length) throw new Error("Seçilen personellerden biri artık mevcut değil. Sayfayı yenileyip tekrar seçim yapın.");
-    if ((allVehicles ?? []).length !== uniqueVehicleIds.length) throw new Error("Seçilen araçlardan biri artık mevcut değil. Sayfayı yenileyip tekrar seçim yapın.");
+    if (allPeopleError) throw databaseError("Personel bilgileri okunamadÄ±", allPeopleError);
+    if (allVehiclesError) throw databaseError("AraÃ§ bilgileri okunamadÄ±", allVehiclesError);
+    if ((allPeople ?? []).length !== uniquePersonnelIds.length) throw new Error("SeÃ§ilen personellerden biri artÄ±k mevcut deÄŸil. SayfayÄ± yenileyip tekrar seÃ§im yapÄ±n.");
+    if ((allVehicles ?? []).length !== uniqueVehicleIds.length) throw new Error("SeÃ§ilen araÃ§lardan biri artÄ±k mevcut deÄŸil. SayfayÄ± yenileyip tekrar seÃ§im yapÄ±n.");
     for (const entry of entries) {
       const leader = allPeople?.find((person: any) => person.id === entry.leaderPersonnelId);
       if (!leader?.phone || leader.phone.trim().length < 7) {
-        throw new Error(`${leader?.full_name || "Seçilen ekip başı"} için personel kartında geçerli bir telefon numarası bulunmalıdır.`);
+        throw new Error(`${leader?.full_name || "SeÃ§ilen ekip baÅŸÄ±"} iÃ§in personel kartÄ±nda geÃ§erli bir telefon numarasÄ± bulunmalÄ±dÄ±r.`);
       }
     }
 
-    const { data: existing, error: findError } = await supabase.from("daily_work_plans").select("id").eq("plan_date", date).maybeSingle();
-    if (findError) throw databaseError("Plan kaydı kontrol edilemedi", findError);
+    const { data: existing, error: findError } = await cloudflare.from("daily_work_plans").select("id").eq("plan_date", date).maybeSingle();
+    if (findError) throw databaseError("Plan kaydÄ± kontrol edilemedi", findError);
     let planId = existing?.id;
     if (!planId) {
-      const { data, error } = await supabase.from("daily_work_plans")
+      const { data, error } = await cloudflare.from("daily_work_plans")
         .insert({ plan_date: date, created_by: createdBy, updated_by: createdBy }).select("id").single();
-      if (error) throw databaseError("Günlük plan oluşturulamadı", error);
+      if (error) throw databaseError("GÃ¼nlÃ¼k plan oluÅŸturulamadÄ±", error);
       planId = data.id;
     } else {
-      const { error } = await supabase.from("daily_work_plans").update({ updated_by: createdBy }).eq("id", planId);
-      if (error) throw databaseError("Günlük plan güncellenemedi", error);
-      const { error: teamDeleteError } = await supabase.from("daily_work_plan_teams").delete().eq("plan_id", planId);
-      if (teamDeleteError) throw databaseError("Eski ekip kayıtları yenilenemedi", teamDeleteError);
-      const { error: absenceDeleteError } = await supabase.from("daily_work_plan_absences").delete().eq("work_plan_id", planId);
-      if (absenceDeleteError) throw databaseError("İzinli/raporlu kayıtları yenilenemedi", absenceDeleteError);
+      const { error } = await cloudflare.from("daily_work_plans").update({ updated_by: createdBy }).eq("id", planId);
+      if (error) throw databaseError("GÃ¼nlÃ¼k plan gÃ¼ncellenemedi", error);
+      const { error: teamDeleteError } = await cloudflare.from("daily_work_plan_teams").delete().eq("plan_id", planId);
+      if (teamDeleteError) throw databaseError("Eski ekip kayÄ±tlarÄ± yenilenemedi", teamDeleteError);
+      const { error: absenceDeleteError } = await cloudflare.from("daily_work_plan_absences").delete().eq("work_plan_id", planId);
+      if (absenceDeleteError) throw databaseError("Ä°zinli/raporlu kayÄ±tlarÄ± yenilenemedi", absenceDeleteError);
     }
 
     for (let index = 0; index < entries.length; index++) {
@@ -152,8 +152,8 @@ export const workPlansService = {
       const people = allPeople?.filter((person: any) => personnelIds.includes(person.id));
       const vehicle = allVehicles?.find((item: any) => item.id === entry.vehicleId);
       const leader = people?.find((person: any) => person.id === entry.leaderPersonnelId);
-      if (!leader || !vehicle) throw new Error(`${index + 1}. ekipte seçilen personel veya araç artık mevcut değil.`);
-      const { data: team, error } = await supabase.from("daily_work_plan_teams").insert({
+      if (!leader || !vehicle) throw new Error(`${index + 1}. ekipte seÃ§ilen personel veya araÃ§ artÄ±k mevcut deÄŸil.`);
+      const { data: team, error } = await cloudflare.from("daily_work_plan_teams").insert({
         plan_id: planId, sort_order: index,
         project_code: entry.projectCode.trim() || "-",
         project_name: entry.projectName.trim(),
@@ -162,7 +162,7 @@ export const workPlansService = {
       }).select("id").single();
       if (error) throw databaseError(`${index + 1}. ekip kaydedilemedi`, error);
       const orderedPeople = [leader, ...entry.memberPersonnelIds.map((id) => people?.find((person: any) => person.id === id)).filter(Boolean)];
-      const { error: memberError } = await supabase.from("daily_work_plan_team_members").insert(
+      const { error: memberError } = await cloudflare.from("daily_work_plan_team_members").insert(
         orderedPeople.map((person: any, memberIndex: number) => ({
           team_id: team.id, sort_order: memberIndex, personnel_id: person.id, full_name: person.full_name,
           phone: memberIndex === 0 ? person.phone : null, is_chief: memberIndex === 0, job_title: person.job_title,
@@ -172,29 +172,29 @@ export const workPlansService = {
     }
 
     if (absences.length) {
-      const { error } = await supabase.from("daily_work_plan_absences").insert(absences.map((absence) => ({
+      const { error } = await cloudflare.from("daily_work_plan_absences").insert(absences.map((absence) => ({
         work_plan_id: planId, personnel_id: absence.personnelId, full_name: absence.fullName, status: absence.status,
       })));
-      if (error) throw databaseError("İzinli/raporlu personeller kaydedilemedi", error);
+      if (error) throw databaseError("Ä°zinli/raporlu personeller kaydedilemedi", error);
     }
     const result = await workPlansService.getByDate(date);
     if (!result) throw new Error("Plan kaydedilemedi.");
     return result;
   },
 
-  /** Yalnız bugün ve sonrası için tek plan silinebilir; geçmiş planlar ay bazında kaldırılır. */
+  /** YalnÄ±z bugÃ¼n ve sonrasÄ± iÃ§in tek plan silinebilir; geÃ§miÅŸ planlar ay bazÄ±nda kaldÄ±rÄ±lÄ±r. */
   async remove(id: string, planDate?: string) {
     if (planDate && planDate < istanbulToday()) {
-      throw new Error("Geçmiş tarihli planlar tek tek silinemez. Tamamlanmış ayı toplu silmeyi kullanın.");
+      throw new Error("GeÃ§miÅŸ tarihli planlar tek tek silinemez. TamamlanmÄ±ÅŸ ayÄ± toplu silmeyi kullanÄ±n.");
     }
-    const { error } = await createSupabaseBrowserClient().from("daily_work_plans").delete().eq("id", id);
-    if (error) throw databaseError("İş planı silinemedi", error);
+    const { error } = await createCloudflareClient().from("daily_work_plans").delete().eq("id", id);
+    if (error) throw databaseError("Ä°ÅŸ planÄ± silinemedi", error);
   },
 
-  /** Kayıt bulunan ay listesi; silme öncesi kaç planın etkileneceğini gösterir. */
+  /** KayÄ±t bulunan ay listesi; silme Ã¶ncesi kaÃ§ planÄ±n etkileneceÄŸini gÃ¶sterir. */
   async listMonths(): Promise<WorkPlanMonth[]> {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("get_work_plan_months");
+    const cloudflare = createCloudflareClient();
+    const { data, error } = await cloudflare.rpc("get_work_plan_months");
     if (!error) {
       return ((data ?? []) as any[]).map((row) => ({
         year: Number(row.year), month: Number(row.month),
@@ -203,10 +203,10 @@ export const workPlansService = {
         isClosed: row.is_closed === true,
       }));
     }
-    if (!isMissingSchemaError(error)) throw databaseError("Plan ayları okunamadı", error);
+    if (!isMissingSchemaError(error)) throw databaseError("Plan aylarÄ± okunamadÄ±", error);
 
-    const fallback = await supabase.from("daily_work_plans").select("plan_date").order("plan_date", { ascending: false });
-    if (fallback.error) throw databaseError("Plan ayları okunamadı", fallback.error);
+    const fallback = await cloudflare.from("daily_work_plans").select("plan_date").order("plan_date", { ascending: false });
+    if (fallback.error) throw databaseError("Plan aylarÄ± okunamadÄ±", fallback.error);
     const today = istanbulToday();
     const currentMonthStart = `${today.slice(0, 7)}-01`;
     const buckets = new Map<string, { year: number; month: number; planCount: number; firstDate: string; lastDate: string }>();
@@ -228,57 +228,57 @@ export const workPlansService = {
   },
 
   /**
-   * Tamamlanmış bir aya ait tüm planları tek işlemde siler.
-   * Geri alınamaz; arayüzde onay diyaloğu zorunludur.
+   * TamamlanmÄ±ÅŸ bir aya ait tÃ¼m planlarÄ± tek iÅŸlemde siler.
+   * Geri alÄ±namaz; arayÃ¼zde onay diyaloÄŸu zorunludur.
    */
   async removeMonth(year: number, month: number): Promise<number> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .rpc("delete_work_plans_for_month", { p_year: year, p_month: month });
     if (error) {
-      if (isMissingSchemaError(error)) throw new Error("Ay bazlı silme için Aşama 5 migration'ı uygulanmalıdır.");
-      throw databaseError("Ay bazlı iş planı silme başarısız", error);
+      if (isMissingSchemaError(error)) throw new Error("Ay bazlÄ± silme iÃ§in AÅŸama 5 migration'Ä± uygulanmalÄ±dÄ±r.");
+      throw databaseError("Ay bazlÄ± iÅŸ planÄ± silme baÅŸarÄ±sÄ±z", error);
     }
     return Number(data ?? 0);
   },
 
-  /** Ekip türü ve araç plakası önerileri (autocomplete). */
+  /** Ekip tÃ¼rÃ¼ ve araÃ§ plakasÄ± Ã¶nerileri (autocomplete). */
   async suggestions(): Promise<WorkPlanSuggestions> {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("get_work_plan_suggestions");
+    const cloudflare = createCloudflareClient();
+    const { data, error } = await cloudflare.rpc("get_work_plan_suggestions");
     if (!error && data) {
       return {
         teamTypes: (data.team_types ?? []) as string[],
         vehiclePlates: (data.vehicle_plates ?? []) as string[],
       };
     }
-    if (error && !isMissingSchemaError(error)) throw databaseError("Öneriler okunamadı", error);
+    if (error && !isMissingSchemaError(error)) throw databaseError("Ã–neriler okunamadÄ±", error);
 
     const [teams, vehicles] = await Promise.all([
-      supabase.from("daily_work_plan_teams").select("team_type").limit(500),
-      supabase.from("vehicles").select("plate").order("plate"),
+      cloudflare.from("daily_work_plan_teams").select("team_type").limit(500),
+      cloudflare.from("vehicles").select("plate").order("plate"),
     ]);
-    const teamTypes = [...new Set((teams.data ?? []).map((row: any) => String(row.team_type ?? "").trim()).filter((value) => value.length > 1))];
-    const vehiclePlates = [...new Set((vehicles.data ?? []).map((row: any) => String(row.plate ?? "").trim()).filter(Boolean))];
+    const teamTypes = [...new Set<string>((teams.data ?? []).map((row: any) => String(row.team_type ?? "").trim()).filter((value: string) => value.length > 1))];
+    const vehiclePlates = [...new Set<string>((vehicles.data ?? []).map((row: any) => String(row.plate ?? "").trim()).filter(Boolean))];
     return { teamTypes, vehiclePlates };
   },
 
   async listDrafts(): Promise<WorkPlanDraft[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("daily_work_plan_drafts").select("*").order("updated_at", { ascending: false }).limit(30);
-    if (error) { if (isMissingSchemaError(error)) return []; throw databaseError("Taslaklar okunamadı", error); }
+    if (error) { if (isMissingSchemaError(error)) return []; throw databaseError("Taslaklar okunamadÄ±", error); }
     return (data ?? []).map(mapDraft);
   },
 
-  /** Taslağı kaydeder; aynı taslak güncelleniyorsa id gönderilir (upsert davranışı). */
+  /** TaslaÄŸÄ± kaydeder; aynÄ± taslak gÃ¼ncelleniyorsa id gÃ¶nderilir (upsert davranÄ±ÅŸÄ±). */
   async saveDraft(input: {
     id?: string | null; title: string; planDate: string; notes: string | null;
     teams: unknown[]; absences: unknown[];
   }): Promise<WorkPlanDraft> {
-    const supabase = createSupabaseBrowserClient();
-    const { data: user, error: userError } = await supabase.auth.getUser();
+    const cloudflare = createCloudflareClient();
+    const { data: user, error: userError } = await cloudflare.auth.getUser();
     if (userError) throw userError;
     const payload = {
-      title: input.title.trim() || `Taslak · ${input.planDate}`,
+      title: input.title.trim() || `Taslak Â· ${input.planDate}`,
       plan_date: input.planDate,
       notes: input.notes,
       teams: input.teams,
@@ -286,18 +286,18 @@ export const workPlansService = {
       created_by: user.user?.id,
     };
     const query = input.id
-      ? supabase.from("daily_work_plan_drafts").update(payload).eq("id", input.id).select().single()
-      : supabase.from("daily_work_plan_drafts").insert(payload).select().single();
+      ? cloudflare.from("daily_work_plan_drafts").update(payload).eq("id", input.id).select().single()
+      : cloudflare.from("daily_work_plan_drafts").insert(payload).select().single();
     const { data, error } = await query;
     if (error) {
-      if (isMissingSchemaError(error)) throw new Error("Taslak kaydı için Aşama 5 migration'ı uygulanmalıdır.");
+      if (isMissingSchemaError(error)) throw new Error("Taslak kaydÄ± iÃ§in AÅŸama 5 migration'Ä± uygulanmalÄ±dÄ±r.");
       throw databaseError("Taslak kaydedilemedi", error);
     }
     return mapDraft(data);
   },
 
   async removeDraft(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("daily_work_plan_drafts").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("daily_work_plan_drafts").delete().eq("id", id);
     if (error) throw databaseError("Taslak silinemedi", error);
   },
 };

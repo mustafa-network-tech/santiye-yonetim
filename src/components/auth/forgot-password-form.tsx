@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormValues,
@@ -27,36 +27,36 @@ export function ForgotPasswordForm() {
   });
 
   async function onSubmit(values: ForgotPasswordFormValues) {
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
+    const cloudflare = createCloudflareClient();
+    const { error } = await cloudflare.auth.resetPasswordForEmail(values.email, {
       redirectTo: `${window.location.origin}/auth/callback?next=/sifre-guncelle`,
     });
 
     if (error) {
-      toast.error("Şifre sıfırlama bağlantısı gönderilemedi.");
+      toast.error("Åifre sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶nderilemedi.");
       return;
     }
 
     setSent(true);
-    toast.success("Şifre sıfırlama bağlantısı gönderildi.");
+    toast.success("Åifre sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶nderildi.");
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Şifremi Unuttum</CardTitle>
+        <CardTitle>Åifremi Unuttum</CardTitle>
         <CardDescription>
-          Hesabınıza bağlı e-posta adresine güvenli bir sıfırlama bağlantısı göndereceğiz.
+          HesabÄ±nÄ±za baÄŸlÄ± e-posta adresine gÃ¼venli bir sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶ndereceÄŸiz.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {sent ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Hesap bulunuyorsa e-posta gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.
+              Hesap bulunuyorsa e-posta gÃ¶nderildi. Gelen kutunuzu ve spam klasÃ¶rÃ¼nÃ¼ kontrol edin.
             </p>
             <Button asChild variant="outline" className="w-full">
-              <Link href="/giris">Giriş sayfasına dön</Link>
+              <Link href="/giris">GiriÅŸ sayfasÄ±na dÃ¶n</Link>
             </Button>
           </div>
         ) : (
@@ -74,10 +74,10 @@ export function ForgotPasswordForm() {
               )}
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Gönderiliyor..." : "Sıfırlama Bağlantısı Gönder"}
+              {isSubmitting ? "GÃ¶nderiliyor..." : "SÄ±fÄ±rlama BaÄŸlantÄ±sÄ± GÃ¶nder"}
             </Button>
             <Button asChild variant="ghost" className="w-full">
-              <Link href="/giris">Giriş sayfasına dön</Link>
+              <Link href="/giris">GiriÅŸ sayfasÄ±na dÃ¶n</Link>
             </Button>
           </form>
         )}
@@ -85,3 +85,5 @@ export function ForgotPasswordForm() {
     </Card>
   );
 }
+
+

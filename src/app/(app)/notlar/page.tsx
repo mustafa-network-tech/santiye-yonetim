@@ -1,123 +1,109 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BellRing, Check, Plus, Trash2 } from "lucide-react";
+import { Check, KeyRound, LockKeyhole, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/hooks/use-auth";
-import { notesService } from "@/services/notes.service";
-import type { NoteRecipientUser, SharedNote } from "@/types/phase3";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
+import { notesService, type PrivateNote, type SharedNote } from "@/services/notes.service";
+
+const today = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+};
 
 export default function NotlarPage() {
-  const { profile } = useAuth();
   const [notes, setNotes] = useState<SharedNote[]>([]);
-  const [users, setUsers] = useState<NoteRecipientUser[]>([]);
-  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [targetAt, setTargetAt] = useState("");
-  const [reminderAt, setReminderAt] = useState("");
-  const [recipients, setRecipients] = useState<Set<string>>(new Set());
+  const [noteDate, setNoteDate] = useState(today());
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function load() {
-    setLoading(true);
-    try {
-      const [noteRows, userRows] = await Promise.all([
-        notesService.list(),
-        notesService.listRecipientUsers(),
-      ]);
-      setNotes(noteRows);
-      setUsers(userRows);
-    } catch (error) {
-      toast.error("Notlar yüklenemedi", { description: (error as Error).message });
-    } finally {
-      setLoading(false);
-    }
+    try { setNotes(await notesService.list()); }
+    catch (error) { toast.error("Notlar yÃ¼klenemedi", { description: (error as Error).message }); }
+    finally { setLoading(false); }
   }
-
   useEffect(() => { void load(); }, []);
 
-  function updateTarget(value: string) {
-    setTargetAt(value);
-    if (!value) return setReminderAt("");
-    const reminder = new Date(new Date(value).getTime() - 86_400_000);
-    setReminderAt(new Date(reminder.getTime() - reminder.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
-  }
-
-  async function createNote() {
-    if (title.trim().length < 2 || content.trim().length < 2) return toast.error("Başlık ve not içeriği zorunludur");
-    if (targetAt && (!reminderAt || new Date(reminderAt) >= new Date(targetAt) || recipients.size === 0)) {
-      return toast.error("Hatırlatma hedef tarihten önce olmalı ve en az bir alıcı seçilmelidir");
-    }
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (title.trim().length < 2 || !noteDate) return toast.error("Not ve tarih zorunludur");
     try {
-      await notesService.create({
-        title: title.trim(),
-        content: content.trim(),
-        target_at: targetAt ? new Date(targetAt).toISOString() : null,
-        reminder_at: reminderAt ? new Date(reminderAt).toISOString() : null,
-        recipient_ids: [...recipients],
-      });
-      setOpen(false);
-      setTitle(""); setContent(""); setTargetAt(""); setReminderAt(""); setRecipients(new Set());
-      toast.success("Not eklendi");
+      if (editingId) await notesService.update(editingId, { title, noteDate });
+      else await notesService.create({ title, noteDate });
+      setTitle(""); setNoteDate(today()); setEditingId(null);
       await load();
-    } catch (error) {
-      toast.error("Not eklenemedi", { description: (error as Error).message });
-    }
+      toast.success(editingId ? "Not gÃ¼ncellendi" : "Not eklendi");
+    } catch (error) { toast.error("Not kaydedilemedi", { description: (error as Error).message }); }
   }
 
-  async function markRead(noteId: string, eventType: "reminder" | "target") {
-    try {
-      await notesService.markRead(noteId, eventType);
-      await load();
-    } catch {
-      toast.error("Okundu bilgisi güncellenemedi");
-    }
-  }
-
-  async function remove(noteId: string) {
+  async function remove(id: string) {
     if (!window.confirm("Bu not silinsin mi?")) return;
-    try {
-      await notesService.remove(noteId);
-      setNotes((rows) => rows.filter((row) => row.id !== noteId));
-      toast.success("Not silindi");
-    } catch {
-      toast.error("Not silinemedi");
-    }
+    try { await notesService.remove(id); setNotes((rows) => rows.filter((row) => row.id !== id)); }
+    catch (error) { toast.error("Not silinemedi", { description: (error as Error).message }); }
   }
 
   return <div>
-    <PageHeader title="Paylaşılan Notlar" description="Kullanıcı seçmeli notlar ve vadesi gelen bildirimler" actions={<Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Not Ekle</Button>} />
-    {loading && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Yükleniyor...</CardContent></Card>}
-    <div className="grid gap-4 lg:grid-cols-2">{notes.map((note) => {
-      const recipient = note.recipients.some((row) => row.user_id === profile?.id);
-      const reminderDue = Boolean(recipient && note.reminder_at && new Date(note.reminder_at) <= new Date() && !note.current_user_reminder_read_at);
-      const targetDue = Boolean(recipient && note.target_at && new Date(note.target_at) <= new Date() && !note.current_user_target_read_at);
-      return <Card key={note.id} className={reminderDue || targetDue ? "border-warning bg-warning/5" : ""}>
-        <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2">{(reminderDue || targetDue) && <BellRing className="h-4 w-4 text-warning" />}{note.title}</CardTitle><p className="mt-1 text-xs text-muted-foreground">{note.author_name} · {new Date(note.created_at).toLocaleString("tr-TR")}</p></div>{note.created_by === profile?.id && <Button size="icon" variant="ghost" onClick={() => remove(note.id)}><Trash2 className="h-4 w-4" /></Button>}</div></CardHeader>
-        <CardContent className="space-y-3"><p className="whitespace-pre-wrap text-sm">{note.content}</p>{note.target_at && <div className="rounded-md bg-muted p-3 text-xs"><p>Hedef: {new Date(note.target_at).toLocaleString("tr-TR")}</p><p>Hatırlatma: {note.reminder_at ? new Date(note.reminder_at).toLocaleString("tr-TR") : "—"}</p></div>}<div className="flex flex-wrap gap-1">{note.recipients.map((row) => <Badge key={row.user_id} variant="secondary">{row.full_name}</Badge>)}</div><div className="flex flex-wrap gap-2">{reminderDue && <Button size="sm" onClick={() => markRead(note.id, "reminder")}><Check className="h-4 w-4" /> Hatırlatma Okundu</Button>}{targetDue && <Button size="sm" onClick={() => markRead(note.id, "target")}><Check className="h-4 w-4" /> Hedef Okundu</Button>}</div></CardContent>
-      </Card>;
-    })}</div>
-    {!loading && notes.length === 0 && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Henüz paylaşılan not yok.</CardContent></Card>}
-
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Yeni Paylaşılan Not</DialogTitle></DialogHeader><div className="space-y-4">
-      <Field label="Başlık"><Input maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
-      <Field label="Not"><Textarea rows={5} maxLength={5000} value={content} onChange={(event) => setContent(event.target.value)} /></Field>
-      <Field label="Hedef Tarih ve Saat (isteğe bağlı)"><Input type="datetime-local" value={targetAt} onChange={(event) => updateTarget(event.target.value)} /></Field>
-      {targetAt && <><Field label="Hatırlatma Tarih ve Saati"><Input type="datetime-local" max={targetAt} value={reminderAt} onChange={(event) => setReminderAt(event.target.value)} /></Field><div><Label>Alıcılar</Label><div className="mt-2 grid gap-2 sm:grid-cols-2">{users.map((user) => <Button key={user.id} type="button" variant={recipients.has(user.id) ? "default" : "outline"} className="h-auto justify-start whitespace-normal p-3 text-left" onClick={() => setRecipients((current) => { const next = new Set(current); next.has(user.id) ? next.delete(user.id) : next.add(user.id); return next; })}>{user.full_name || user.email}</Button>)}</div></div></>}
-      <Button className="w-full" onClick={createNote}>Notu Kaydet</Button>
-    </div></DialogContent></Dialog>
+    <PageHeader title="Notlar" description="Tarihli ortak notlar ve yalnÄ±zca size gÃ¶rÃ¼nen ÅŸifre korumalÄ± Ã¶zel notlar" />
+    <Tabs defaultValue="shared">
+      <TabsList><TabsTrigger value="shared">Ortak Notlar</TabsTrigger><TabsTrigger value="private">Ã–nemli ve Gizli Notlar</TabsTrigger></TabsList>
+      <TabsContent value="shared" className="space-y-4">
+        <Card><CardContent className="pt-6"><form onSubmit={save} className="grid gap-3 sm:grid-cols-[1fr_180px_auto]">
+          <div><Label htmlFor="note-title">Not</Label><Input id="note-title" maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="KÄ±sa not..." /></div>
+          <div><Label htmlFor="note-date">Tarih</Label><Input id="note-date" type="date" value={noteDate} onChange={(event) => setNoteDate(event.target.value)} /></div>
+          <div className="flex items-end gap-2"><Button type="submit">{editingId ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{editingId ? "GÃ¼ncelle" : "Ekle"}</Button>{editingId && <Button type="button" variant="ghost" size="icon" onClick={() => { setEditingId(null); setTitle(""); setNoteDate(today()); }}><X className="h-4 w-4" /></Button>}</div>
+        </form></CardContent></Card>
+        {loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">YÃ¼kleniyor...</CardContent></Card> : notes.length === 0 ? <Card><CardContent className="py-10 text-center text-muted-foreground">HenÃ¼z not yok.</CardContent></Card> : <div className="grid gap-3 lg:grid-cols-2">{notes.map((note) => <Card key={note.id}><CardContent className="flex items-start gap-3 pt-5"><div className="min-w-0 flex-1"><p className="font-medium">{note.title}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(note.note_date + "T00:00:00").toLocaleDateString("tr-TR")} Â· {note.author_name}</p></div><Button variant="ghost" size="icon" onClick={() => { setEditingId(note.id); setTitle(note.title); setNoteDate(note.note_date); }}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" onClick={() => void remove(note.id)}><Trash2 className="h-4 w-4" /></Button></CardContent></Card>)}</div>}
+      </TabsContent>
+      <TabsContent value="private"><PrivateNotes /></TabsContent>
+    </Tabs>
   </div>;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+function PrivateNotes() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [password, setPassword] = useState("");
+  const [notes, setNotes] = useState<PrivateNote[]>([]);
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  async function unlock(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const cloudflare = createCloudflareClient();
+      const { data: { user } } = await cloudflare.auth.getUser();
+      if (!user?.email) throw new Error("KullanÄ±cÄ± e-postasÄ± bulunamadÄ±");
+      const { error } = await cloudflare.auth.signInWithPassword({ email: user.email, password });
+      if (error) throw error;
+      setNotes(await notesService.listPrivate()); setPassword(""); setUnlocked(true);
+    } catch { toast.error("Åifre doÄŸrulanamadÄ±"); }
+  }
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (title.trim().length < 2) return toast.error("BaÅŸlÄ±k en az 2 karakter olmalÄ±dÄ±r");
+    try {
+      if (editingId) await notesService.updatePrivate(editingId, { title, content });
+      else await notesService.createPrivate({ title, content });
+      setNotes(await notesService.listPrivate()); setEditingId(null); setTitle(""); setContent("");
+      toast.success("Gizli not kaydedildi");
+    } catch (error) { toast.error("Not kaydedilemedi", { description: (error as Error).message }); }
+  }
+  async function remove(id: string) {
+    if (!window.confirm("Bu gizli not kalÄ±cÄ± olarak silinsin mi?")) return;
+    try { await notesService.removePrivate(id); setNotes((rows) => rows.filter((row) => row.id !== id)); }
+    catch (error) { toast.error("Not silinemedi", { description: (error as Error).message }); }
+  }
+  if (!unlocked) return <Card><CardContent className="mx-auto max-w-sm py-10"><form onSubmit={unlock} className="space-y-4 text-center"><KeyRound className="mx-auto h-9 w-9 text-amber-600" /><p className="text-sm text-muted-foreground">Ã–zel notlarÄ±nÄ±zÄ± aÃ§mak iÃ§in mevcut ÅŸifrenizi doÄŸrulayÄ±n.</p><Input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="KullanÄ±cÄ± ÅŸifresi" /><Button className="w-full" disabled={!password}><LockKeyhole className="h-4 w-4" />Gizli NotlarÄ± AÃ§</Button></form></CardContent></Card>;
+  return <div className="grid gap-4 lg:grid-cols-[360px_1fr]"><Card><CardContent className="pt-6"><form onSubmit={save} className="space-y-3"><div><Label>BaÅŸlÄ±k</Label><Input maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} /></div><div><Label>Ä°Ã§erik</Label><Textarea rows={6} maxLength={5000} value={content} onChange={(event) => setContent(event.target.value)} /></div><Button className="w-full">{editingId ? "GÃ¼ncelle" : "Gizli Not Ekle"}</Button>{editingId && <Button type="button" variant="ghost" className="w-full" onClick={() => { setEditingId(null); setTitle(""); setContent(""); }}>DÃ¼zenlemeyi iptal et</Button>}</form></CardContent></Card><div className="space-y-3">{notes.length === 0 ? <Card><CardContent className="py-10 text-center text-muted-foreground">HenÃ¼z gizli not yok.</CardContent></Card> : notes.map((note) => <Card key={note.id}><CardContent className="pt-5"><div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="font-semibold">{note.title}</p><p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{note.content}</p></div><Button variant="ghost" size="icon" onClick={() => { setEditingId(note.id); setTitle(note.title); setContent(note.content); }}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" onClick={() => void remove(note.id)}><Trash2 className="h-4 w-4" /></Button></div></CardContent></Card>)}</div></div>;
 }
+
+

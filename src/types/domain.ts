@@ -61,6 +61,9 @@ export interface Project {
   hasExcavation: boolean;
   excavationDone: boolean;
   isArchived: boolean;
+  isCancelled?: boolean;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
   updatedAt: string;
   // Aşama 4 takip alanları — mevcut çağrı noktalarını bozmamak için opsiyonel.

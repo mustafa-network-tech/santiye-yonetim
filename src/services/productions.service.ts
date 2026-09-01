@@ -1,4 +1,4 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 import type {
   ProductionDefinition,
   ProductionEntry,
@@ -21,7 +21,7 @@ function normalizeEntries(rows: any[]): ProductionEntry[] {
 
 export const productionsService = {
   async listDefinitions(): Promise<ProductionDefinition[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("production_item_definitions")
       .select("*")
       .order("name");
@@ -35,25 +35,25 @@ export const productionsService = {
     unit: string;
     is_active: boolean;
   }): Promise<ProductionDefinition> {
-    const supabase = createSupabaseBrowserClient();
+    const cloudflare = createCloudflareClient();
     const payload = {
       name: input.name.trim(),
       unit: input.unit.trim().toLocaleUpperCase("tr-TR"),
       is_active: input.is_active,
     };
     const query = input.id
-      ? supabase
+      ? cloudflare
           .from("production_item_definitions")
           .update(payload)
           .eq("id", input.id)
-      : supabase.from("production_item_definitions").insert(payload);
+      : cloudflare.from("production_item_definitions").insert(payload);
     const { data, error } = await query.select("*").single();
     if (error) throw error;
     return data as ProductionDefinition;
   },
 
   async listEntries(from: string, to: string): Promise<ProductionEntry[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("production_entries")
       .select("*,production_jobs(*,production_items(*))")
       .gte("work_date", from)
@@ -71,7 +71,7 @@ export const productionsService = {
     work_plan_id: string | null;
     jobs: ProductionSaveJob[];
   }): Promise<string> {
-    const { data, error } = await createSupabaseBrowserClient().rpc(
+    const { data, error } = await createCloudflareClient().rpc(
       "save_production_entry",
       {
         p_entry_id: input.entry_id ?? null,
@@ -87,10 +87,12 @@ export const productionsService = {
   },
 
   async remove(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().rpc(
+    const { error } = await createCloudflareClient().rpc(
       "delete_production_entry",
       { p_entry_id: id }
     );
     if (error) throw error;
   },
 };
+
+

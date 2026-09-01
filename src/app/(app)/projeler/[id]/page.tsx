@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Pencil, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2, CheckCircle2, XCircle, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,6 +76,19 @@ export default function ProjeDetayPage() {
     }
   }
 
+  async function handleCancel() {
+    const reason = window.prompt("Projenin iptal gerekçesini yazın (en az 3 karakter):");
+    if (!reason) return;
+    if (reason.trim().length < 3) return toast.error("İptal gerekçesi en az 3 karakter olmalıdır.");
+    try {
+      await projectsService.cancel(params.id, reason);
+      toast.success("Proje iptal edildi.");
+      router.push("/iptal-projeler");
+    } catch (error) {
+      toast.error("Proje iptal edilemedi.", { description: (error as Error).message });
+    }
+  }
+
   if (loading) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-64" /></div>;
   if (!project) return <p className="text-sm text-muted-foreground">Proje bulunamadı.</p>;
 
@@ -111,6 +124,9 @@ export default function ProjeDetayPage() {
               </Button>
             </PermissionGate>
             <PermissionGate permission="projects.delete">
+              {!project.isArchived && !project.isCancelled && project.status !== "completed" && (
+                <Button variant="outline" onClick={() => void handleCancel()}><Ban className="h-4 w-4" /> İptal Et</Button>
+              )}
               <ConfirmDialog
                 trigger={<Button variant="destructive"><Trash2 className="h-4 w-4" /> Sil</Button>}
                 title="Projeyi sil"

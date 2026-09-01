@@ -1,5 +1,5 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { isMissingSchemaError } from "@/lib/supabase/errors";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
+import { isMissingSchemaError } from "@/lib/cloudflare/errors";
 import { Assignment } from "@/types/domain";
 import { CustodyHolderType } from "@/types/phase5";
 
@@ -15,7 +15,7 @@ function holderFields(type: string | null, id: string | null): HolderTarget {
 
 /** Aktif zimmet bakiyesi. */
 function mapBalance(row: any): Assignment { return { id: row.id, materialId: row.material_id, ...holderFields(row.holder_type, row.holder_id), quantity: Number(row.quantity), assignedDate: row.created_at.slice(0, 10), returnedDate: null, status: "assigned", conditionOnAssignment: null, conditionOnReturn: null, note: row.holder_name, createdAt: row.created_at, updatedAt: row.updated_at }; }
-/** Depoya geri dönen hareket kaydı (geçmiş korunur). */
+/** Depoya geri dÃ¶nen hareket kaydÄ± (geÃ§miÅŸ korunur). */
 function mapReturn(row: any): Assignment { return { id: `return-${row.id}`, materialId: row.material_id, ...holderFields(row.from_type, row.from_id), quantity: Number(row.quantity), assignedDate: row.created_at.slice(0, 10), returnedDate: row.created_at.slice(0, 10), status: "returned", conditionOnAssignment: null, conditionOnReturn: row.notes, note: row.from_name, createdAt: row.created_at, updatedAt: row.created_at }; }
 function mapIncident(row: any): Assignment { return { id: `incident-${row.id}`, materialId: row.material_id, ...holderFields(row.holder_type, row.holder_id), quantity: Number(row.quantity), assignedDate: row.created_at.slice(0, 10), returnedDate: row.created_at.slice(0, 10), status: row.status, conditionOnAssignment: null, conditionOnReturn: row.condition_note, note: row.holder_name, createdAt: row.created_at, updatedAt: row.created_at }; }
 
@@ -28,7 +28,7 @@ function targetOf(assignment: Pick<Assignment, "personnelId" | "teamId" | "vehic
 
 export const assignmentsService = {
   async list() {
-    const s = createSupabaseBrowserClient();
+    const s = createCloudflareClient();
     const [balances, returns, incidents] = await Promise.all([
       s.from("inventory_custody_balances").select("*").order("updated_at", { ascending: false }),
       s.from("inventory_custody_movements").select("*").eq("to_type", "warehouse").order("created_at", { ascending: false }),
@@ -40,10 +40,10 @@ export const assignmentsService = {
     return [...(balances.data ?? []).map(mapBalance), ...(returns.data ?? []).map(mapReturn), ...(incidents.data ?? []).map(mapIncident)];
   },
 
-  /** Depodan personel / ekip / araç zimmetine transfer. */
+  /** Depodan personel / ekip / araÃ§ zimmetine transfer. */
   async create(input: Omit<Assignment, "id" | "createdAt" | "updatedAt" | "status" | "returnedDate" | "conditionOnReturn">, _userId: string) {
     const target = targetOf(input);
-    if (!target) throw new Error("Zimmet hedefi seçilmelidir.");
+    if (!target) throw new Error("Zimmet hedefi seÃ§ilmelidir.");
     await assignmentsService.transfer({
       materialId: input.materialId,
       quantity: input.quantity,
@@ -53,11 +53,11 @@ export const assignmentsService = {
     });
     const rows = await assignmentsService.list();
     const found = rows.find((row) => row.materialId === input.materialId && row.status === "assigned" && targetOf(row)?.id === target.id);
-    if (!found) throw new Error("Zimmet kaydedildi ancak okunamadı.");
+    if (!found) throw new Error("Zimmet kaydedildi ancak okunamadÄ±.");
     return found;
   },
 
-  /** Depo ↔ personel ↔ ekip ↔ araç yönlerinin tamamını destekleyen tekil transfer. */
+  /** Depo â†” personel â†” ekip â†” araÃ§ yÃ¶nlerinin tamamÄ±nÄ± destekleyen tekil transfer. */
   async transfer(params: {
     materialId: string;
     quantity: number;
@@ -65,11 +65,11 @@ export const assignmentsService = {
     to: { type: CustodyHolderType; id: string | null };
     notes: string | null;
   }) {
-    if (!(params.quantity > 0)) throw new Error("Miktar sıfırdan büyük olmalıdır.");
+    if (!(params.quantity > 0)) throw new Error("Miktar sÄ±fÄ±rdan bÃ¼yÃ¼k olmalÄ±dÄ±r.");
     if (params.from.type === params.to.type && params.from.id === params.to.id) {
-      throw new Error("Kaynak ve hedef aynı olamaz.");
+      throw new Error("Kaynak ve hedef aynÄ± olamaz.");
     }
-    const { error } = await createSupabaseBrowserClient().rpc("transfer_inventory_custody", {
+    const { error } = await createCloudflareClient().rpc("transfer_inventory_custody", {
       p_material_id: params.materialId,
       p_quantity: params.quantity,
       p_from_type: params.from.type,
@@ -79,21 +79,21 @@ export const assignmentsService = {
       p_notes: params.notes,
     });
     if (error) {
-      if (isMissingSchemaError(error)) throw new Error("Zimmet transferi için Aşama 5 migration'ı uygulanmalıdır.");
+      if (isMissingSchemaError(error)) throw new Error("Zimmet transferi iÃ§in AÅŸama 5 migration'Ä± uygulanmalÄ±dÄ±r.");
       throw error;
     }
   },
 
   async markReturned(id: string, params: { conditionOnReturn: string; status: "returned" | "lost" | "damaged" }, _userId: string) {
     const current = (await assignmentsService.list()).find((a) => a.id === id && a.status === "assigned");
-    if (!current) throw new Error("Aktif zimmet bulunamadı.");
+    if (!current) throw new Error("Aktif zimmet bulunamadÄ±.");
     if (params.status !== "returned") {
-      const { error } = await createSupabaseBrowserClient().rpc("record_inventory_custody_incident", { p_request_id: crypto.randomUUID(), p_balance_id: id, p_status: params.status, p_condition_note: params.conditionOnReturn || null });
+      const { error } = await createCloudflareClient().rpc("record_inventory_custody_incident", { p_request_id: crypto.randomUUID(), p_balance_id: id, p_status: params.status, p_condition_note: params.conditionOnReturn || null });
       if (error) throw error;
       return { ...current, status: params.status, returnedDate: new Date().toISOString().slice(0, 10), conditionOnReturn: params.conditionOnReturn, updatedAt: new Date().toISOString() };
     }
     const source = targetOf(current);
-    if (!source) throw new Error("Zimmet sahibi çözümlenemedi.");
+    if (!source) throw new Error("Zimmet sahibi Ã§Ã¶zÃ¼mlenemedi.");
     await assignmentsService.transfer({
       materialId: current.materialId,
       quantity: current.quantity,

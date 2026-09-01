@@ -1,4 +1,4 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 import type { SearchResult, SearchScopes } from "@/types/phase3";
 
 type ProjectRow = {
@@ -18,12 +18,12 @@ type PersonnelRow = {
   is_active: boolean;
 };
 
-// Yetkisi olmayan kapsam hiç sorgulanmaz; Supabase yanıt biçimi korunur.
+// Yetkisi olmayan kapsam hiÃ§ sorgulanmaz; Cloudflare yanÄ±t biÃ§imi korunur.
 function emptyResult<T>() {
   return Promise.resolve({ data: [] as T[], error: null });
 }
 
-// Gömülü ilişki Supabase tiplerinde tek nesne ya da dizi olarak gelebilir.
+// GÃ¶mÃ¼lÃ¼ iliÅŸki Cloudflare tiplerinde tek nesne ya da dizi olarak gelebilir.
 function planDateOf(relation: { plan_date: string } | { plan_date: string }[] | null) {
   if (!relation) return "";
   return (Array.isArray(relation) ? relation[0]?.plan_date : relation.plan_date) ?? "";
@@ -45,24 +45,24 @@ export const searchService = {
   async search(query: string, scopes: SearchScopes): Promise<SearchResult[]> {
     const term = safeTerm(query);
     if (term.length < 2) return [];
-    const supabase = createSupabaseBrowserClient();
+    const cloudflare = createCloudflareClient();
     const [projects, personnel, plans] = await Promise.all([
       scopes.projects
-        ? supabase
+        ? cloudflare
             .from("projects")
             .select("id,project_code,name,location,status,is_archived")
             .or(`project_code.ilike.%${term}%,name.ilike.%${term}%,location.ilike.%${term}%`)
             .limit(20)
         : emptyResult<ProjectRow>(),
       scopes.personnel
-        ? supabase
+        ? cloudflare
             .from("personnel")
             .select("id,full_name,phone,job_title,is_active")
             .or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,job_title.ilike.%${term}%`)
             .limit(20)
         : emptyResult<PersonnelRow>(),
       scopes.workPlans
-        ? supabase
+        ? cloudflare
             .from("daily_work_plan_teams")
             .select("id,plan_id,project_code,project_name,team_type,daily_work_plans!inner(plan_date)")
             .or(`project_code.ilike.%${term}%,project_name.ilike.%${term}%,team_type.ilike.%${term}%`)
@@ -76,15 +76,15 @@ export const searchService = {
       ...(projects.data ?? []).map((row): SearchResult => ({
         id: row.id,
         kind: "project",
-        title: `${row.project_code} · ${row.name}`,
-        subtitle: `${row.location} · ${row.is_archived ? "Arşiv" : row.status}`,
+        title: `${row.project_code} Â· ${row.name}`,
+        subtitle: `${row.location} Â· ${row.is_archived ? "ArÅŸiv" : row.status}`,
         href: `/projeler/${row.id}`,
       })),
       ...(personnel.data ?? []).map((row): SearchResult => ({
         id: row.id,
         kind: "personnel",
         title: row.full_name,
-        subtitle: `${row.job_title || "Görev belirtilmemiş"} · ${row.is_active ? "Aktif" : "Pasif"}`,
+        subtitle: `${row.job_title || "GÃ¶rev belirtilmemiÅŸ"} Â· ${row.is_active ? "Aktif" : "Pasif"}`,
         href: `/personel?q=${encodeURIComponent(row.full_name)}`,
       })),
       ...(plans.data ?? []).map((row): SearchResult => {
@@ -92,11 +92,13 @@ export const searchService = {
         return {
           id: row.id,
           kind: "work_plan",
-          title: `${row.project_code} · ${row.project_name}`,
-          subtitle: `${planDate} · ${row.team_type}`,
+          title: `${row.project_code} Â· ${row.project_name}`,
+          subtitle: `${planDate} Â· ${row.team_type}`,
           href: `/gunluk-is-plani?date=${planDate}`,
         };
       }),
     ];
   },
 };
+
+

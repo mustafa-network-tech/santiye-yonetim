@@ -1,4 +1,4 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 import { Project, ProjectCategory, ProjectStatus } from "@/types/domain";
 import {
   DEFAULT_PROJECT_PAGE_SIZE,
@@ -17,9 +17,9 @@ import {
 const MISSING_SCHEMA_CODES = ["42P01", "42703", "PGRST202", "PGRST204", "PGRST205"];
 
 /**
- * Aşama 4 migration'ı canlı veritabanına uygulanmadan önce yeni tablo/RPC
- * çağrıları hata verir. Bu durumda sayfanın tamamen kırılmaması için
- * eksik şema hataları yumuşatılır.
+ * AÅŸama 4 migration'Ä± canlÄ± veritabanÄ±na uygulanmadan Ã¶nce yeni tablo/RPC
+ * Ã§aÄŸrÄ±larÄ± hata verir. Bu durumda sayfanÄ±n tamamen kÄ±rÄ±lmamasÄ± iÃ§in
+ * eksik ÅŸema hatalarÄ± yumuÅŸatÄ±lÄ±r.
  */
 function isMissingSchemaError(error: { code?: string } | null): boolean {
   return !!error?.code && MISSING_SCHEMA_CODES.includes(error.code);
@@ -45,6 +45,9 @@ function mapDbProject(row: any): Project {
     hasObk: row.tracks_obk, obkPulled: row.obk_pulled === true,
     cablePulled: row.cable_pulled === true, hasExcavation: row.tracks_excavation,
     excavationDone: row.excavation_done === true, isArchived: row.is_archived,
+    isCancelled: row.is_cancelled === true,
+    cancellationReason: row.cancellation_reason ?? null,
+    cancelledAt: row.cancelled_at ?? null,
     createdAt: row.created_at, updatedAt: row.updated_at,
     projectTypeKey: resolveProjectTypeKey(row.project_type),
     progressPercent: Number(row.progress_percent ?? 0),
@@ -62,7 +65,7 @@ function toDbProject(input: Partial<Project>) {
   if (input.projectName !== undefined) payload.name = input.projectName;
   if (input.location !== undefined) payload.location = input.location;
   if (input.projectType !== undefined || input.category !== undefined)
-    payload.project_type = input.projectType || (input.category === "Diger" ? "Diğer" : input.category);
+    payload.project_type = input.projectType || (input.category === "Diger" ? "DiÄŸer" : input.category);
   if (input.teamLeader !== undefined) payload.team_name = input.teamLeader;
   if (input.startDate !== undefined) payload.received_at = input.startDate;
   if (input.notes !== undefined) payload.description = input.notes;
@@ -82,26 +85,42 @@ function emptyToNull(value?: string | null): string | null {
 }
 
 async function currentUserId(): Promise<string | null> {
-  const { data, error } = await createSupabaseBrowserClient().auth.getUser();
+  const { data, error } = await createCloudflareClient().auth.getUser();
   if (error) throw error;
   return data.user?.id ?? null;
 }
 
 export const projectsService = {
+  async listCancelled(): Promise<Project[]> {
+    const { data, error } = await createCloudflareClient().from("projects").select("*").eq("is_cancelled", true).eq("is_archived", false).order("cancelled_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map(mapDbProject);
+  },
+
+  async cancel(projectId: string, reason: string): Promise<void> {
+    const { error } = await createCloudflareClient().rpc("cancel_project", { p_project_id: projectId, p_reason: reason.trim() });
+    if (error) throw error;
+  },
+
+  async reactivate(projectId: string): Promise<void> {
+    const { error } = await createCloudflareClient().rpc("reactivate_cancelled_project", { p_project_id: projectId });
+    if (error) throw error;
+  },
+
   async list(): Promise<Project[]> {
-    const { data, error } = await createSupabaseBrowserClient().from("projects").select("*").order("created_at", { ascending: false });
+    const { data, error } = await createCloudflareClient().from("projects").select("*").order("created_at", { ascending: false });
     if (error) throw error;
     return (data ?? []).map(mapDbProject);
   },
 
   /**
-   * Sunucu tarafı filtreleme + sayfalama. Çağrı başında gecikme durumları
+   * Sunucu tarafÄ± filtreleme + sayfalama. Ã‡aÄŸrÄ± baÅŸÄ±nda gecikme durumlarÄ±
    * yenilenir (refresh_overdue_project_statuses).
    */
   async listPaged(filters: ProjectListFilters = {}): Promise<PaginatedResult<Project>> {
-    const supabase = createSupabaseBrowserClient();
+    const cloudflare = createCloudflareClient();
 
-    const { error: refreshError } = await supabase.rpc("refresh_overdue_project_statuses");
+    const { error: refreshError } = await cloudflare.rpc("refresh_overdue_project_statuses");
     if (refreshError && !isMissingSchemaError(refreshError)) throw refreshError;
 
     const page = Math.max(1, filters.page ?? 1);
@@ -111,7 +130,7 @@ export const projectsService = {
     const sortBy = filters.sortBy ?? "updated_at";
     const ascending = (filters.sortOrder ?? "desc") === "asc";
 
-    let query = supabase.from("projects").select("*", { count: "exact" });
+    let query = cloudflare.from("projects").select("*", { count: "exact" });
 
     const scope = filters.archiveScope ?? "active";
     if (scope === "active") query = query.eq("is_archived", false);
@@ -204,10 +223,10 @@ export const projectsService = {
     };
   },
 
-  /** Konum önerileri — get_location_suggestions RPC'si, hata halinde distinct listeye düşer. */
+  /** Konum Ã¶nerileri â€” get_location_suggestions RPC'si, hata halinde distinct listeye dÃ¼ÅŸer. */
   async locationSuggestions(query = "", limit = 20): Promise<string[]> {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("get_location_suggestions", {
+    const cloudflare = createCloudflareClient();
+    const { data, error } = await cloudflare.rpc("get_location_suggestions", {
       p_query: query,
       p_limit: limit,
     });
@@ -217,44 +236,44 @@ export const projectsService = {
   },
 
   async distinctLocations(): Promise<string[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("projects")
       .select("location")
       .order("location");
     if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.location as string).filter(Boolean))];
+    return [...new Set<string>((data ?? []).map((row: any) => String(row.location ?? "")).filter(Boolean))];
   },
 
   async getById(id: string): Promise<Project | null> {
-    const { data, error } = await createSupabaseBrowserClient().from("projects").select("*").eq("id", id).maybeSingle();
+    const { data, error } = await createCloudflareClient().from("projects").select("*").eq("id", id).maybeSingle();
     if (error) throw error;
     return data ? mapDbProject(data) : null;
   },
   async create(input: Omit<Project, "id" | "createdAt" | "updatedAt">): Promise<Project> {
-    const supabase = createSupabaseBrowserClient();
-    const { data: userData, error: userError } = await supabase.auth.getUser();
+    const cloudflare = createCloudflareClient();
+    const { data: userData, error: userError } = await cloudflare.auth.getUser();
     if (userError) throw userError;
-    const { data, error } = await supabase.from("projects").insert({ ...toDbProject(input), created_by: userData.user?.id, updated_by: userData.user?.id }).select().single();
+    const { data, error } = await cloudflare.from("projects").insert({ ...toDbProject(input), created_by: userData.user?.id, updated_by: userData.user?.id }).select().single();
     if (error) throw error;
     return mapDbProject(data);
   },
   async update(id: string, input: Partial<Project>): Promise<Project> {
-    const supabase = createSupabaseBrowserClient();
-    const { data: userData, error: userError } = await supabase.auth.getUser();
+    const cloudflare = createCloudflareClient();
+    const { data: userData, error: userError } = await cloudflare.auth.getUser();
     if (userError) throw userError;
-    const { data, error } = await supabase.from("projects").update({ ...toDbProject(input), updated_by: userData.user?.id }).eq("id", id).select().single();
+    const { data, error } = await cloudflare.from("projects").update({ ...toDbProject(input), updated_by: userData.user?.id }).eq("id", id).select().single();
     if (error) throw error;
     return mapDbProject(data);
   },
   async remove(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("projects").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("projects").delete().eq("id", id);
     if (error) throw error;
   },
 
-  /** Toplu takip alanı güncellemesi — mevcut kayıtları siler değil, günceller. */
+  /** Toplu takip alanÄ± gÃ¼ncellemesi â€” mevcut kayÄ±tlarÄ± siler deÄŸil, gÃ¼nceller. */
   async bulkUpdateTracking(updates: ProjectTrackingUpdate[]): Promise<Project[]> {
     if (updates.length === 0) return [];
-    const { data, error } = await createSupabaseBrowserClient().rpc(
+    const { data, error } = await createCloudflareClient().rpc(
       "bulk_update_project_tracking",
       { p_updates: updates }
     );
@@ -262,7 +281,7 @@ export const projectsService = {
     return ((data as any[]) ?? []).map(mapDbProject);
   },
 
-  /** HP odaklı proje + paftaları tek işlemde (atomik) oluşturur. */
+  /** HP odaklÄ± proje + paftalarÄ± tek iÅŸlemde (atomik) oluÅŸturur. */
   async createHpProject(
     project: {
       project_code: string;
@@ -275,7 +294,7 @@ export const projectsService = {
     },
     sheets: ProjectSheetInput[]
   ): Promise<Project> {
-    const { data, error } = await createSupabaseBrowserClient().rpc(
+    const { data, error } = await createCloudflareClient().rpc(
       "create_hp_project_with_sheets",
       {
         p_project: {
@@ -303,10 +322,10 @@ export const projectsService = {
   },
 
   // -------------------------------------------------------------------------
-  // Pafta yönetimi
+  // Pafta yÃ¶netimi
   // -------------------------------------------------------------------------
   async listSheets(projectId: string): Promise<ProjectSheet[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("project_sheets")
       .select("*, cables:project_sheet_cables(*), progress:project_sheet_progress(*)")
       .eq("project_id", projectId)
@@ -320,7 +339,7 @@ export const projectsService = {
 
   async createSheet(projectId: string, input: ProjectSheetInput): Promise<void> {
     const sheetNo = input.sheet_no.trim();
-    const { error } = await createSupabaseBrowserClient().from("project_sheets").insert({
+    const { error } = await createCloudflareClient().from("project_sheets").insert({
       project_id: projectId,
       name: sheetNo,
       sheet_no: sheetNo,
@@ -380,7 +399,7 @@ export const projectsService = {
       payload.current_team_leader_name = emptyToNull(input.current_team_leader_name);
     if (Object.keys(payload).length === 0) return;
 
-    const { error } = await createSupabaseBrowserClient()
+    const { error } = await createCloudflareClient()
       .from("project_sheets")
       .update(payload)
       .eq("id", id);
@@ -388,12 +407,12 @@ export const projectsService = {
   },
 
   async removeSheet(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_sheets").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("project_sheets").delete().eq("id", id);
     if (error) throw error;
   },
 
   async addSheetCable(sheetId: string, fiberCount: number, quantity: number): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_sheet_cables").insert({
+    const { error } = await createCloudflareClient().from("project_sheet_cables").insert({
       sheet_id: sheetId,
       fiber_count: fiberCount,
       quantity,
@@ -403,7 +422,7 @@ export const projectsService = {
   },
 
   async removeSheetCable(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_sheet_cables").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("project_sheet_cables").delete().eq("id", id);
     if (error) throw error;
   },
 
@@ -417,7 +436,7 @@ export const projectsService = {
     progress_date: string;
     notes?: string | null;
   }): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_sheet_progress").insert({
+    const { error } = await createCloudflareClient().from("project_sheet_progress").insert({
       sheet_id: input.sheet_id,
       cable_id: input.stage === "cable" ? input.cable_id : null,
       stage: input.stage,
@@ -432,15 +451,15 @@ export const projectsService = {
   },
 
   async removeSheetProgress(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_sheet_progress").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("project_sheet_progress").delete().eq("id", id);
     if (error) throw error;
   },
 
   // -------------------------------------------------------------------------
-  // Dolap yönetimi
+  // Dolap yÃ¶netimi
   // -------------------------------------------------------------------------
   async listCabinets(projectId: string): Promise<ProjectCabinet[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("project_cabinets")
       .select("*, progress:project_cabinet_progress(*)")
       .eq("project_id", projectId)
@@ -465,12 +484,12 @@ export const projectsService = {
       tracks_excavation?: boolean;
     }
   ): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_cabinets").insert({
+    const { error } = await createCloudflareClient().from("project_cabinets").insert({
       project_id: projectId,
       cabinet_type: input.cabinet_type,
       cabinet_no: input.cabinet_no,
       sd_code: input.sd_code.trim(),
-      name: `${input.cabinet_type} · SD ${input.sd_code.trim()}`,
+      name: `${input.cabinet_type} Â· SD ${input.sd_code.trim()}`,
       location: emptyToNull(input.location),
       coordinates: emptyToNull(input.coordinates),
       notes: emptyToNull(input.notes),
@@ -496,7 +515,7 @@ export const projectsService = {
     if (input.tracks_excavation !== undefined) payload.tracks_excavation = input.tracks_excavation;
     if (Object.keys(payload).length === 0) return;
 
-    const { error } = await createSupabaseBrowserClient()
+    const { error } = await createCloudflareClient()
       .from("project_cabinets")
       .update(payload)
       .eq("id", id);
@@ -504,11 +523,11 @@ export const projectsService = {
   },
 
   async removeCabinet(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().from("project_cabinets").delete().eq("id", id);
+    const { error } = await createCloudflareClient().from("project_cabinets").delete().eq("id", id);
     if (error) throw error;
   },
 
-  /** Aşama kaydı upsert edilir; aynı aşama tekrar girilirse güncellenir. */
+  /** AÅŸama kaydÄ± upsert edilir; aynÄ± aÅŸama tekrar girilirse gÃ¼ncellenir. */
   async saveCabinetProgress(input: {
     cabinet_id: string;
     stage: string;
@@ -520,7 +539,7 @@ export const projectsService = {
     progress_date: string;
     notes?: string | null;
   }): Promise<void> {
-    const { error } = await createSupabaseBrowserClient()
+    const { error } = await createCloudflareClient()
       .from("project_cabinet_progress")
       .upsert(
         {
@@ -541,10 +560,11 @@ export const projectsService = {
   },
 
   async removeCabinetProgress(id: string): Promise<void> {
-    const { error } = await createSupabaseBrowserClient()
+    const { error } = await createCloudflareClient()
       .from("project_cabinet_progress")
       .delete()
       .eq("id", id);
     if (error) throw error;
   },
 };
+

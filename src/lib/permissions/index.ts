@@ -14,8 +14,8 @@ import {
  *
  * Bu fonksiyon HEM client-side gösterim/gizleme için HEM de server/service katmanında
  * gerçek yazma işlemlerinden önce çağrılmalıdır. UI'da butonu gizlemek güvenlik
- * sağlamaz -- her mutasyon önce bu kontrolden geçmelidir. Supabase tarafında ise
- * aynı mantığın bir türevi RLS politikalarında (bkz. supabase/rls.sql) uygulanır.
+ * sağlamaz -- her mutasyon önce bu kontrolden geçmelidir. Cloudflare tarafında ise
+ * aynı mantığın bir türevi RLS politikalarında (bkz. cloudflare/rls.sql) uygulanır.
  */
 export function hasPermission(
   profile: Pick<Profile, "role"> | null | undefined,
@@ -70,3 +70,4 @@ export function getEffectivePermissionMap(
   }
   return map;
 }
+

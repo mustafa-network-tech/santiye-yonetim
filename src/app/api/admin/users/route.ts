@@ -1,63 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getDatabase, getSessionUser, hashPassword } from "@/lib/cloudflare/server";
 
-/**
- * PLACEHOLDER: Şantiye Şefi'nin, Kullanıcı Yönetimi ekranından doğrudan yeni bir
- * Supabase Auth kullanıcısı oluşturması gerektiği senaryolar için (ör. e-posta
- * ile kendi kendine kayıt akışı yerine idari olarak kullanıcı açma).
- *
- * Supabase Auth kullanıcıları GÜVENLİ ŞEKİLDE yalnızca server-side, service role
- * key ile oluşturulabilir -- bu yüzden bu işlem client'tan DEĞİL, bu route
- * handler üzerinden yapılmalıdır.
- *
- * TODO: Üretime almadan önce:
- *   1) İsteği yapan kullanıcının gerçekten site_manager olduğunu doğrulayın
- *      (aşağıdaki kontrol bunun temel bir örneğidir).
- *   2) Rate limiting / input validasyonu (zod) ekleyin.
- *   3) Oluşturulan kullanıcı için activity_logs kaydı oluşturun.
- */
 export async function POST(request: NextRequest) {
-  const supabase = createSupabaseServerClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) {
-    return NextResponse.json({ error: "Oturum bulunamadı." }, { status: 401 });
+  const requester = await getSessionUser();
+  if (!requester) return NextResponse.json({ error: "Oturum bulunamadı." }, { status: 401 });
+  if (requester.role !== "site_chief") return NextResponse.json({ error: "Bu işlem için yetkiniz yok." }, { status: 403 });
+  const { email, firstName, lastName, role, password } = await request.json() as Record<string, string>;
+  if (!email || !firstName || !lastName || !role) return NextResponse.json({ error: "Eksik alan(lar) var." }, { status: 400 });
+  const generatedPassword = password || crypto.randomUUID() + "Aa1!";
+  const credentials = await hashPassword(generatedPassword);
+  const id = crypto.randomUUID();
+  try {
+    const db = await getDatabase();
+    await db.prepare("INSERT INTO app_users(id,email,password_hash,password_salt,full_name,role,is_approved,approved_by,approved_at) VALUES(?,?,?,?,?,?,1,?,CURRENT_TIMESTAMP)")
+      .bind(id, String(email).trim().toLowerCase(), credentials.hash, credentials.salt, `${firstName} ${lastName}`.trim(), role, requester.id).run();
+    return NextResponse.json({ success: true, userId: id, temporaryPassword: password ? undefined : generatedPassword });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Kullanıcı oluşturulamadı" }, { status: 400 });
   }
-
-  const { data: requesterProfile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", auth.user.id)
-    .single();
-
-  if (requesterProfile?.role !== "site_manager") {
-    return NextResponse.json({ error: "Bu işlem için yetkiniz yok." }, { status: 403 });
-  }
-
-  const body = await request.json();
-  const { email, firstName, lastName, phone, role } = body ?? {};
-
-  if (!email || !firstName || !lastName || !phone || !role) {
-    return NextResponse.json({ error: "Eksik alan(lar) var." }, { status: 400 });
-  }
-
-  const adminClient = createSupabaseAdminClient();
-  const { data: created, error } = await adminClient.auth.admin.createUser({
-    email,
-    email_confirm: true,
-    user_metadata: { first_name: firstName, last_name: lastName, phone },
-  });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  }
-
-  // handle_new_user() trigger'ı profiles satırını otomatik oluşturur (approval_status=pending,
-  // role=company_officer varsayımıyla). Burada istenen role/onay durumuna güncelliyoruz.
-  await adminClient
-    .from("profiles")
-    .update({ role, approval_status: "approved", approved_by: auth.user.id, approved_at: new Date().toISOString() })
-    .eq("id", created.user.id);
-
-  return NextResponse.json({ success: true, userId: created.user.id });
 }

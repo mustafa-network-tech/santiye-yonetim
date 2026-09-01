@@ -1,5 +1,5 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { isMissingSchemaError } from "@/lib/supabase/errors";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
+import { isMissingSchemaError } from "@/lib/cloudflare/errors";
 import { Vehicle } from "@/types/domain";
 import { VehicleDocumentAlert, VehicleDocumentType, VehicleEquipmentItem, VehicleFuelLog } from "@/types/phase5";
 
@@ -14,7 +14,7 @@ function mapFuelLog(row: any): VehicleFuelLog {
   };
 }
 
-/** Muayene/sigorta uyarısı: kalan gün sayısı eşiğin altında olanlar, en acil önce. */
+/** Muayene/sigorta uyarÄ±sÄ±: kalan gÃ¼n sayÄ±sÄ± eÅŸiÄŸin altÄ±nda olanlar, en acil Ã¶nce. */
 function buildAlertsFromVehicles(vehicles: Vehicle[], withinDays: number): VehicleDocumentAlert[] {
   const today = new Date();
   today.setHours(12, 0, 0, 0);
@@ -37,35 +37,35 @@ function buildAlertsFromVehicles(vehicles: Vehicle[], withinDays: number): Vehic
 }
 
 export const vehiclesService = {
-  async list() { const { data, error } = await createSupabaseBrowserClient().from("vehicles").select("*").order("plate"); if (error) throw error; return (data ?? []).map(map); },
-  async create(input: Omit<Vehicle, "id" | "createdAt" | "updatedAt">) { const s = createSupabaseBrowserClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").insert({ ...db(input), created_by: u.user?.id, updated_by: u.user?.id }).select().single(); if (error) throw error; return map(data); },
-  async update(id: string, input: Partial<Vehicle>) { const s = createSupabaseBrowserClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").update({ ...db(input), updated_by: u.user?.id }).eq("id", id).select().single(); if (error) throw error; return map(data); },
-  async remove(id: string): Promise<void> { const { error } = await createSupabaseBrowserClient().from("vehicles").delete().eq("id", id); if (error) throw error; },
+  async list() { const { data, error } = await createCloudflareClient().from("vehicles").select("*").order("plate"); if (error) throw error; return (data ?? []).map(map); },
+  async create(input: Omit<Vehicle, "id" | "createdAt" | "updatedAt">) { const s = createCloudflareClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").insert({ ...db(input), created_by: u.user?.id, updated_by: u.user?.id }).select().single(); if (error) throw error; return map(data); },
+  async update(id: string, input: Partial<Vehicle>) { const s = createCloudflareClient(); const { data: u, error: ue } = await s.auth.getUser(); if (ue) throw ue; const { data, error } = await s.from("vehicles").update({ ...db(input), updated_by: u.user?.id }).eq("id", id).select().single(); if (error) throw error; return map(data); },
+  async remove(id: string): Promise<void> { const { error } = await createCloudflareClient().from("vehicles").delete().eq("id", id); if (error) throw error; },
 
-  /** Araca personel atar; null gönderilirse atama kaldırılır. Kayıt silinmez. */
+  /** Araca personel atar; null gÃ¶nderilirse atama kaldÄ±rÄ±lÄ±r. KayÄ±t silinmez. */
   async assignPersonnel(vehicleId: string, personnelId: string | null): Promise<void> {
-    const { error } = await createSupabaseBrowserClient()
+    const { error } = await createCloudflareClient()
       .rpc("assign_vehicle_personnel", { p_vehicle_id: vehicleId, p_personnel_id: personnelId });
     if (error) {
-      if (isMissingSchemaError(error)) throw new Error("Araç personel ataması için Aşama 5 migration'ı uygulanmalıdır.");
+      if (isMissingSchemaError(error)) throw new Error("AraÃ§ personel atamasÄ± iÃ§in AÅŸama 5 migration'Ä± uygulanmalÄ±dÄ±r.");
       throw error;
     }
   },
 
   async listFuelLogs(vehicleId: string): Promise<VehicleFuelLog[]> {
-    const { data, error } = await createSupabaseBrowserClient()
+    const { data, error } = await createCloudflareClient()
       .from("vehicle_fuel_logs").select("*").eq("vehicle_id", vehicleId)
       .order("fuel_date", { ascending: false }).order("created_at", { ascending: false });
     if (error) { if (isMissingSchemaError(error)) return []; throw error; }
     return (data ?? []).map(mapFuelLog);
   },
 
-  /** Yakıt kaydı ekler; RPC aynı işlemde aracın kilometresini de yükseltir. */
+  /** YakÄ±t kaydÄ± ekler; RPC aynÄ± iÅŸlemde aracÄ±n kilometresini de yÃ¼kseltir. */
   async recordFuelPurchase(input: {
     vehicleId: string; fuelDate: string; odometerKm: number; liters: number;
     totalAmount: number | null; notes: string | null;
   }): Promise<void> {
-    const { error } = await createSupabaseBrowserClient().rpc("record_vehicle_fuel_purchase", {
+    const { error } = await createCloudflareClient().rpc("record_vehicle_fuel_purchase", {
       p_vehicle_id: input.vehicleId,
       p_fuel_date: input.fuelDate,
       p_odometer_km: input.odometerKm,
@@ -74,18 +74,18 @@ export const vehiclesService = {
       p_notes: input.notes,
     });
     if (error) {
-      if (isMissingSchemaError(error)) throw new Error("Yakıt kaydı için Aşama 5 migration'ı uygulanmalıdır.");
+      if (isMissingSchemaError(error)) throw new Error("YakÄ±t kaydÄ± iÃ§in AÅŸama 5 migration'Ä± uygulanmalÄ±dÄ±r.");
       throw error;
     }
   },
 
   /**
-   * Muayene ve sigorta uyarıları. RPC yoksa mevcut araç listesinden hesaplanır,
-   * böylece migration uygulanmadan da uyarılar görünür.
+   * Muayene ve sigorta uyarÄ±larÄ±. RPC yoksa mevcut araÃ§ listesinden hesaplanÄ±r,
+   * bÃ¶ylece migration uygulanmadan da uyarÄ±lar gÃ¶rÃ¼nÃ¼r.
    */
   async listDocumentAlerts(withinDays = 15): Promise<VehicleDocumentAlert[]> {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("get_vehicle_document_alerts", { p_within_days: withinDays });
+    const cloudflare = createCloudflareClient();
+    const { data, error } = await cloudflare.rpc("get_vehicle_document_alerts", { p_within_days: withinDays });
     if (!error) {
       return ((data ?? []) as any[]).map((row) => ({
         vehicleId: row.vehicle_id, plate: row.plate,
@@ -97,10 +97,10 @@ export const vehiclesService = {
     return buildAlertsFromVehicles(await vehiclesService.list(), withinDays);
   },
 
-  /** Bir araca zimmetlenmiş ekipman kalemleri. */
+  /** Bir araca zimmetlenmiÅŸ ekipman kalemleri. */
   async listEquipment(vehicleId: string): Promise<VehicleEquipmentItem[]> {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase
+    const cloudflare = createCloudflareClient();
+    const { data, error } = await cloudflare
       .from("inventory_custody_balances")
       .select("id,material_id,quantity,inventory_materials(material_code,material_name)")
       .eq("holder_type", "vehicle").eq("holder_id", vehicleId);
@@ -118,3 +118,4 @@ export const vehiclesService = {
 };
 
 export { buildAlertsFromVehicles };
+

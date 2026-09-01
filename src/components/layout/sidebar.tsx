@@ -51,7 +51,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="p-3 border-t">
-        <p className="text-[11px] text-muted-foreground text-center">v1.0 · Supabase</p>
+        <p className="text-[11px] text-muted-foreground text-center">v2.0 · Cloudflare D1</p>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Menu, LogOut, User as UserIcon, ChevronDown, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,19 +13,10 @@ import { Sidebar } from "./sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { initials } from "@/lib/utils";
 import { ROLE_LABELS } from "@/types/auth";
-import { notesService } from "@/services/notes.service";
 
 export function Header() {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [dueCount, setDueCount] = useState(0);
   const { profile } = useAuth();
-
-  useEffect(() => {
-    if (!profile) return;
-    notesService.listDueNotifications()
-      .then((rows) => setDueCount(rows.length))
-      .catch(() => setDueCount(0));
-  }, [profile]);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-4 shrink-0">
@@ -43,10 +34,9 @@ export function Header() {
 
       <div className="flex items-center gap-2">
       {profile && (
-        <Button asChild variant="ghost" size="icon" className="relative" aria-label="Vadesi gelen notlar">
+        <Button asChild variant="ghost" size="icon" className="relative" aria-label="Notlar">
           <Link href="/notlar">
             <Bell className="h-4 w-4" />
-            {dueCount > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 text-destructive-foreground">{dueCount > 99 ? "99+" : dueCount}</span>}
           </Link>
         </Button>
       )}

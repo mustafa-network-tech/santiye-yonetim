@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
  * Bir UI parçasını (buton, aksiyon vb.) yalnızca kullanıcı gerekli yetkiye
  * sahipse render eder. Butonu gizlemek tek başına güvenlik önlemi DEĞİLDİR --
  * her mutasyon çağrısı öncesi service katmanında da hasPermission() ile
- * kontrol edilmeli, ayrıca Supabase RLS aynı mantığı uygulamalıdır.
+ * kontrol edilmeli, ayrıca Cloudflare RLS aynı mantığı uygulamalıdır.
  */
 export function PermissionGate({
   permission,
@@ -23,3 +23,4 @@ export function PermissionGate({
   if (!can(permission)) return <>{fallback}</>;
   return <>{children}</>;
 }
+

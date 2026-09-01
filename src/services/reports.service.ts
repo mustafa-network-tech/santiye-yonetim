@@ -1,4 +1,4 @@
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createCloudflareClient } from "@/lib/cloudflare/client";
 
 export type ReportKey =
   | "project_status"
@@ -22,21 +22,21 @@ const reportNames: Record<ReportKey, string> = {
 const statusLabels: Record<string, string> = {
   waiting: "Bekliyor",
   in_progress: "Devam Ediyor",
-  excavation_permit_waiting: "Kazı İzni Bekliyor",
-  priority: "Öncelikli",
-  delayed: "Gecikmiş",
-  completed: "Tamamlandı",
-  worked: "Çalıştı",
+  excavation_permit_waiting: "KazÄ± Ä°zni Bekliyor",
+  priority: "Ã–ncelikli",
+  delayed: "GecikmiÅŸ",
+  completed: "TamamlandÄ±",
+  worked: "Ã‡alÄ±ÅŸtÄ±",
   absent: "Gelmedi",
-  unexcused_absence: "Mazeretsiz Devamsız",
-  leave: "İzinli",
+  unexcused_absence: "Mazeretsiz DevamsÄ±z",
+  leave: "Ä°zinli",
   medical_report: "Raporlu",
   weekly_rest: "Hafta Tatili",
 };
 
 function ensureDateRange(startDate: string, endDate: string) {
   if (!startDate || !endDate || startDate > endDate) {
-    throw new Error("Geçerli bir başlangıç ve bitiş tarihi seçin.");
+    throw new Error("GeÃ§erli bir baÅŸlangÄ±Ã§ ve bitiÅŸ tarihi seÃ§in.");
   }
 }
 
@@ -53,14 +53,14 @@ async function downloadWorkbook(
 ) {
   const { Workbook } = await import("exceljs");
   const workbook = new Workbook();
-  workbook.creator = "Şantiye Yönetim Sistemi";
+  workbook.creator = "Åantiye YÃ¶netim Sistemi";
   workbook.created = new Date();
 
   for (const sheetData of sheets) {
     const sheet = workbook.addWorksheet(sheetData.name.slice(0, 31));
     const rows = sheetData.rows;
     if (!rows.length) {
-      sheet.addRow(["Seçilen tarih aralığında kayıt bulunamadı."]);
+      sheet.addRow(["SeÃ§ilen tarih aralÄ±ÄŸÄ±nda kayÄ±t bulunamadÄ±."]);
       continue;
     }
     const headers = Object.keys(rows[0]);
@@ -94,11 +94,11 @@ async function downloadWorkbook(
 export const reportsService = {
   async export(key: ReportKey, startDate: string, endDate: string) {
     ensureDateRange(startDate, endDate);
-    const supabase = createSupabaseBrowserClient();
+    const cloudflare = createCloudflareClient();
     let sheets: Array<{ name: string; rows: ReportRow[] }> = [];
 
     if (key === "project_status") {
-      const { data, error } = await supabase
+      const { data, error } = await cloudflare
         .from("projects")
         .select("*")
         .gte("created_at", `${startDate}T00:00:00`)
@@ -109,35 +109,35 @@ export const reportsService = {
         name: "Projeler",
         rows: (data ?? []).map((row: any) => ({
           "Proje Kodu": row.project_code,
-          "Proje Adı": row.name,
+          "Proje AdÄ±": row.name,
           Kategori: row.project_type,
           Durum: statusLabels[row.status] ?? row.status,
           Konum: row.location,
           Ekip: row.team_name,
-          "Alınma Tarihi": safeDate(row.received_at),
+          "AlÄ±nma Tarihi": safeDate(row.received_at),
           "Tamamlanma Tarihi": safeDate(row.completed_at),
-          Açıklama: row.progress_notes ?? row.description,
+          "Açıklama": row.progress_notes ?? row.description,
         })),
       }];
     } else if (key === "attendance") {
       const [{ data: records, error }, { data: personnel, error: personnelError }] = await Promise.all([
-        supabase.from("attendance_records").select("*").gte("attendance_date", startDate).lte("attendance_date", endDate).order("attendance_date"),
-        supabase.from("personnel").select("id,full_name,job_title").order("full_name"),
+        cloudflare.from("attendance_records").select("*").gte("attendance_date", startDate).lte("attendance_date", endDate).order("attendance_date"),
+        cloudflare.from("personnel").select("id,full_name,job_title").order("full_name"),
       ]);
       if (error) throw error;
       if (personnelError) throw personnelError;
-      const names = new Map((personnel ?? []).map((person: any) => [person.id, person]));
+      const names = new Map<string, any>((personnel ?? []).map((person: any) => [person.id, person]));
       sheets = [{
         name: "Puantaj",
         rows: (records ?? []).map((row: any) => ({
           Tarih: safeDate(row.attendance_date),
           Personel: names.get(row.personnel_id)?.full_name ?? row.personnel_id,
-          Görev: names.get(row.personnel_id)?.job_title,
+          "Görev": names.get(row.personnel_id)?.job_title,
           Durum: statusLabels[row.status] ?? row.status,
         })),
       }];
     } else if (key === "team_performance") {
-      const { data, error } = await supabase
+      const { data, error } = await cloudflare
         .from("daily_work_plan_teams")
         .select("*,daily_work_plans!inner(plan_date),daily_work_plan_team_members(full_name,is_chief)")
         .gte("daily_work_plans.plan_date", startDate)
@@ -145,22 +145,22 @@ export const reportsService = {
         .order("plan_date", { referencedTable: "daily_work_plans" });
       if (error) throw error;
       sheets = [{
-        name: "Ekip İş Planları",
+        name: "Ekip Ä°ÅŸ PlanlarÄ±",
         rows: (data ?? []).map((row: any) => ({
           Tarih: safeDate(row.daily_work_plans?.plan_date),
-          "Ekip Türü": row.team_type,
-          "Ekip Başı": row.chief_name,
+          "Ekip TÃ¼rÃ¼": row.team_type,
+          "Ekip BaÅŸÄ±": row.chief_name,
           Personeller: (row.daily_work_plan_team_members ?? []).map((member: any) => member.full_name).join(", "),
-          Araç: row.vehicle_plate,
+          "Araç": row.vehicle_plate,
           "Proje Kodu": row.project_code,
           Proje: row.project_name,
         })),
       }];
     } else if (key === "vehicle") {
-      const { data, error } = await supabase.from("vehicles").select("*").order("plate");
+      const { data, error } = await cloudflare.from("vehicles").select("*").order("plate");
       if (error) throw error;
       sheets = [{
-        name: "Araçlar",
+        name: "AraÃ§lar",
         rows: (data ?? []).map((row: any) => ({
           Plaka: row.plate,
           Marka: row.brand,
@@ -173,19 +173,19 @@ export const reportsService = {
       }];
     } else if (key === "stock") {
       const [{ data: materials, error }, { data: movements, error: movementError }] = await Promise.all([
-        supabase.from("inventory_materials").select("*").order("material_name"),
-        supabase.from("inventory_movements").select("*,inventory_materials(material_name,material_code,unit)").gte("created_at", `${startDate}T00:00:00`).lte("created_at", `${endDate}T23:59:59`).order("created_at"),
+        cloudflare.from("inventory_materials").select("*").order("material_name"),
+        cloudflare.from("inventory_movements").select("*,inventory_materials(material_name,material_code,unit)").gte("created_at", `${startDate}T00:00:00`).lte("created_at", `${endDate}T23:59:59`).order("created_at"),
       ]);
       if (error) throw error;
       if (movementError) throw movementError;
       sheets = [
         {
-          name: "Güncel Stok",
+          name: "GÃ¼ncel Stok",
           rows: (materials ?? []).map((row: any) => ({
             Kod: row.material_code,
             Malzeme: row.material_name,
             Birim: row.unit,
-            "Stok Miktarı": Number(row.stock_quantity),
+            "Stok MiktarÄ±": Number(row.stock_quantity),
             Not: row.notes,
           })),
         },
@@ -195,21 +195,21 @@ export const reportsService = {
             Tarih: safeDate(row.created_at),
             Kod: row.inventory_materials?.material_code,
             Malzeme: row.inventory_materials?.material_name,
-            Hareket: row.movement_type === "in" ? "Giriş" : "Çıkış",
+            Hareket: row.movement_type === "in" ? "GiriÅŸ" : "Ã‡Ä±kÄ±ÅŸ",
             Miktar: Number(row.quantity),
-            "Hareket Sonrası": Number(row.balance_after),
-            Açıklama: row.description ?? row.usage_location,
+            "Hareket SonrasÄ±": Number(row.balance_after),
+            "Açıklama": row.description ?? row.usage_location,
           })),
         },
       ];
     } else {
       const [{ data: balances, error }, { data: movements, error: movementError }] = await Promise.all([
-        supabase.from("inventory_custody_balances").select("*,inventory_materials(material_name,material_code,unit)").order("updated_at"),
-        supabase.from("inventory_custody_movements").select("*,inventory_materials(material_name,material_code,unit)").gte("created_at", `${startDate}T00:00:00`).lte("created_at", `${endDate}T23:59:59`).order("created_at"),
+        cloudflare.from("inventory_custody_balances").select("*,inventory_materials(material_name,material_code,unit)").order("updated_at"),
+        cloudflare.from("inventory_custody_movements").select("*,inventory_materials(material_name,material_code,unit)").gte("created_at", `${startDate}T00:00:00`).lte("created_at", `${endDate}T23:59:59`).order("created_at"),
       ]);
       if (error) throw error;
       if (movementError) throw movementError;
-      const incidents = await supabase
+      const incidents = await cloudflare
         .from("inventory_custody_incidents")
         .select("*,inventory_materials(material_name,material_code,unit)")
         .gte("created_at", `${startDate}T00:00:00`)
@@ -223,9 +223,9 @@ export const reportsService = {
             Kod: row.inventory_materials?.material_code,
             Malzeme: row.inventory_materials?.material_name,
             "Zimmet Sahibi": row.holder_name,
-            Tür: row.holder_type === "personnel" ? "Personel" : "Ekip",
+            "Tür": row.holder_type === "personnel" ? "Personel" : "Ekip",
             Miktar: Number(row.quantity),
-            "Son Güncelleme": safeDate(row.updated_at),
+            "Son GÃ¼ncelleme": safeDate(row.updated_at),
           })),
         },
         {
@@ -236,18 +236,18 @@ export const reportsService = {
             Kaynak: row.from_name,
             Hedef: row.to_name,
             Miktar: Number(row.quantity),
-            Açıklama: row.notes,
+            "Açıklama": row.notes,
           })),
         },
         {
-          name: "Kayıp Hasarlı",
+          name: "KayÄ±p HasarlÄ±",
           rows: (incidents.data ?? []).map((row: any) => ({
             Tarih: safeDate(row.created_at),
             Malzeme: row.inventory_materials?.material_name,
             "Zimmet Sahibi": row.holder_name,
-            Durum: row.status === "lost" ? "Kayıp" : "Hasarlı",
+            Durum: row.status === "lost" ? "KayÄ±p" : "HasarlÄ±",
             Miktar: Number(row.quantity),
-            Açıklama: row.condition_note,
+            "Açıklama": row.condition_note,
           })),
         },
       ];
