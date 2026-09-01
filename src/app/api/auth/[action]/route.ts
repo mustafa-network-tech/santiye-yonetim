@@ -17,16 +17,27 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   const db = await getDatabase();
   if (action === "register") {
     const email = body.email?.trim().toLocaleLowerCase("tr");
-    if (!email || !body.password || body.password.length < 8) return NextResponse.json({ error: "Geçerli e-posta ve en az 8 karakter şifre gereklidir" }, { status: 400 });
+    const fullName = body.fullName?.trim();
+    const phone = body.phone?.trim();
+    if (!email || !fullName || fullName.length < 3 || !phone || !body.password || body.password.length < 8) {
+      return NextResponse.json({ error: "Ad soyad, telefon, geçerli e-posta ve en az 8 karakter şifre gereklidir" }, { status: 400 });
+    }
     const password = await hashPassword(body.password);
     const id = crypto.randomUUID();
+    const userCount = await db.prepare("SELECT COUNT(*) AS count FROM app_users").first<{ count: number }>();
+    const isFirstUser = Number(userCount?.count ?? 0) === 0;
     try {
-      const userCount = await db.prepare("SELECT COUNT(*) AS count FROM app_users").first<{ count: number }>();
-      const isFirstUser = Number(userCount?.count ?? 0) === 0;
-      await db.prepare("INSERT INTO app_users(id,email,password_hash,password_salt,full_name,role,is_approved,approved_at) VALUES(?,?,?,?,?,?,?,?)")
-        .bind(id, email, password.hash, password.salt, "", isFirstUser ? "site_chief" : "pending", isFirstUser ? 1 : 0, isFirstUser ? new Date().toISOString() : null).run();
+      await db.prepare("INSERT INTO app_users(id,email,password_hash,password_salt,full_name,phone,role,is_approved,approved_at) VALUES(?,?,?,?,?,?,?,?,?)")
+        .bind(id, email, password.hash, password.salt, fullName, phone, isFirstUser ? "site_chief" : "pending", isFirstUser ? 1 : 0, isFirstUser ? new Date().toISOString() : null).run();
     } catch { return NextResponse.json({ error: "Bu e-posta zaten kayıtlı" }, { status: 409 }); }
-    return NextResponse.json({ data: { user: { id, email } } });
+    const payload = { data: { user: { id, email }, isFirstUser } };
+    if (!isFirstUser) return NextResponse.json(payload);
+    const token = randomToken();
+    await db.prepare("INSERT INTO app_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+7 days'))")
+      .bind(crypto.randomUUID(), id, await sha256(token)).run();
+    const response = NextResponse.json(payload);
+    response.cookies.set("santiye_session", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSION_SECONDS });
+    return response;
   }
   if (action === "login") {
     const user = await db.prepare("SELECT * FROM app_users WHERE email=?").bind(body.email?.trim().toLocaleLowerCase("tr")).first<Record<string, any>>();

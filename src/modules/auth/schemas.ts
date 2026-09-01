@@ -6,7 +6,7 @@ export const registerSchema = z
     lastName: z.string().min(2, "Soyad en az 2 karakter olmalı"),
     email: z.string().email("Geçerli bir e-posta girin"),
     phone: z.string().min(10, "Geçerli bir telefon girin"),
-    password: z.string().min(6, "Şifre en az 6 karakter olmalı"),
+    password: z.string().min(8, "Şifre en az 8 karakter olmalı"),
     passwordConfirm: z.string(),
   })
   .refine((data) => data.password === data.passwordConfirm, {

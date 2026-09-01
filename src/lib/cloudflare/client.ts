@@ -58,7 +58,15 @@ export function createCloudflareClient() {
     auth: {
       async getUser() { const result = await request<{ user: any }>("/api/auth/session", undefined, "GET"); return { data: { user: result.data?.user ?? null }, error: result.error }; },
       async signInWithPassword(values: { email: string; password: string }) { const result = await request("/api/auth/login", values); return { data: result.data, error: result.error }; },
-      async signUp(values: { email: string; password: string; options?: { data?: Record<string, unknown> } }) { const result = await request("/api/auth/register", values); return { data: result.data, error: result.error }; },
+      async signUp(values: { email: string; password: string; options?: { data?: Record<string, unknown> } }) {
+        const result = await request<{ user: { id: string; email: string }; isFirstUser: boolean }>("/api/auth/register", {
+          email: values.email,
+          password: values.password,
+          fullName: values.options?.data?.full_name,
+          phone: values.options?.data?.phone,
+        });
+        return { data: result.data, error: result.error };
+      },
       async signOut() { const result = await request("/api/auth/logout", {}); return { error: result.error }; },
       async updateUser(values: { password?: string }) { const result = await request("/api/auth/password", values); return { data: result.data, error: result.error }; },
       async resetPasswordForEmail(email: string, _options?: unknown) { const result = await request("/api/auth/reset", { email }); return { data: result.data, error: result.error }; },

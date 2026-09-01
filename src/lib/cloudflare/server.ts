@@ -11,7 +11,7 @@ export async function getSessionUser() {
   const token = cookieStore.get("santiye_session")?.value;
   if (!token) return null;
   const db = await getDatabase();
-  return db.prepare(`SELECT u.id,u.email,u.full_name,u.role,u.is_approved
+  return db.prepare(`SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_approved
     FROM app_sessions s JOIN app_users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP`)
     .bind(await sha256(token)).first<Record<string, unknown>>();

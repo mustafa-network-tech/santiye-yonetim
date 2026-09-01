@@ -28,17 +28,22 @@ export default function KayitPage() {
         email: values.email,
         password: values.password,
         options: {
-          data: { full_name: `${values.firstName} ${values.lastName}`.trim() },
+          data: {
+            full_name: `${values.firstName} ${values.lastName}`.trim(),
+            phone: values.phone,
+          },
         },
       });
       if (error) throw error;
-      // profiles satÄ±rÄ±, Cloudflare'deki handle_new_user() trigger'Ä± ile otomatik oluÅŸturulur
-      // (bkz. cloudflare/schema.sql). Ä°lk kullanÄ±cÄ± otomatik site_manager + approved olur,
-      // diÄŸerleri pending olarak baÅŸlar.
-      toast.success("HesabÄ±nÄ±z oluÅŸturuldu.");
-      router.push("/onay-bekleniyor");
+      if (data?.isFirstUser) {
+        toast.success("İlk yönetici hesabı oluşturuldu. Hoş geldiniz!");
+        router.push("/dashboard");
+      } else {
+        toast.success("Hesabınız oluşturuldu ve Şantiye Şefi onayına gönderildi.");
+        router.push("/onay-bekleniyor");
+      }
     } catch (err: any) {
-      toast.error(err.message ?? "KayÄ±t sÄ±rasÄ±nda bir hata oluÅŸtu.");
+      toast.error(err.message ?? "Kayıt sırasında bir hata oluştu.");
     }
   }
 
@@ -49,15 +54,15 @@ export default function KayitPage() {
           <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary text-primary-foreground mb-3">
             <HardHat className="h-5.5 w-5.5" />
           </div>
-          <h1 className="text-lg font-semibold text-foreground">Åantiye YÃ¶netim Sistemi</h1>
-          <p className="text-sm text-muted-foreground">Yeni hesap oluÅŸturun</p>
+          <h1 className="text-lg font-semibold text-foreground">Şantiye Yönetim Sistemi</h1>
+          <p className="text-sm text-muted-foreground">Yeni hesap oluşturun</p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>KayÄ±t Ol</CardTitle>
+            <CardTitle>Kayıt Ol</CardTitle>
             <CardDescription>
-              KayÄ±t sonrasÄ± hesabÄ±nÄ±z Åantiye Åefi onayÄ±na gÃ¶nderilir.
+              İlk kayıt Şantiye Şefi olarak açılır. Sonraki hesaplar yönetici onayına gönderilir.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -86,12 +91,12 @@ export default function KayitPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Åifre</Label>
+                  <Label htmlFor="password">Şifre</Label>
                   <Input id="password" type="password" {...register("password")} />
                   {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="passwordConfirm">Åifre Tekrar</Label>
+                  <Label htmlFor="passwordConfirm">Şifre Tekrar</Label>
                   <Input id="passwordConfirm" type="password" {...register("passwordConfirm")} />
                   {errors.passwordConfirm && (
                     <p className="text-xs text-destructive">{errors.passwordConfirm.message}</p>
@@ -99,13 +104,13 @@ export default function KayitPage() {
                 </div>
               </div>
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "Kaydediliyor..." : "KayÄ±t Ol"}
+                {isSubmitting ? "Kaydediliyor..." : "Kayıt Ol"}
               </Button>
             </form>
             <p className="text-sm text-muted-foreground text-center mt-4">
-              Zaten hesabÄ±nÄ±z var mÄ±?{" "}
+              Zaten hesabınız var mı?{" "}
               <Link href="/giris" className="text-primary font-medium hover:underline">
-                GiriÅŸ yapÄ±n
+                Giriş yapın
               </Link>
             </p>
           </CardContent>

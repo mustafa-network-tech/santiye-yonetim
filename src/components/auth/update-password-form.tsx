@@ -42,12 +42,12 @@ export function UpdatePasswordForm() {
     const { error } = await cloudflare.auth.updateUser({ password: values.password });
 
     if (error) {
-      toast.error("Åifre gÃ¼ncellenemedi. BaÄŸlantÄ± geÃ§ersiz veya sÃ¼resi dolmuÅŸ olabilir.");
+      toast.error("Şifre güncellenemedi. Bağlantı geçersiz veya süresi dolmuş olabilir.");
       return;
     }
 
     await cloudflare.auth.signOut();
-    toast.success("Åifreniz gÃ¼ncellendi. Yeni ÅŸifrenizle giriÅŸ yapabilirsiniz.");
+    toast.success("Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.");
     router.replace("/giris");
     router.refresh();
   }
@@ -55,25 +55,25 @@ export function UpdatePasswordForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Yeni Åifre Belirle</CardTitle>
+        <CardTitle>Yeni Şifre Belirle</CardTitle>
         <CardDescription>
-          HesabÄ±nÄ±z iÃ§in en az 8 karakterli yeni bir ÅŸifre belirleyin.
+          Hesabınız için en az 8 karakterli yeni bir şifre belirleyin.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {sessionState === "invalid" ? (
           <div className="space-y-4">
             <p className="text-sm text-destructive">
-              Åifre sÄ±fÄ±rlama baÄŸlantÄ±sÄ± geÃ§ersiz veya sÃ¼resi dolmuÅŸ.
+              Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş.
             </p>
             <Button asChild className="w-full">
-              <Link href="/sifremi-unuttum">Yeni baÄŸlantÄ± iste</Link>
+              <Link href="/sifremi-unuttum">Yeni bağlantı iste</Link>
             </Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="password">Yeni Åifre</Label>
+              <Label htmlFor="password">Yeni Şifre</Label>
               <Input
                 id="password"
                 type="password"
@@ -86,7 +86,7 @@ export function UpdatePasswordForm() {
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="passwordConfirm">Yeni Åifre Tekrar</Label>
+              <Label htmlFor="passwordConfirm">Yeni Şifre Tekrar</Label>
               <Input
                 id="passwordConfirm"
                 type="password"
@@ -105,7 +105,7 @@ export function UpdatePasswordForm() {
               className="w-full"
               disabled={isSubmitting || sessionState !== "valid"}
             >
-              {isSubmitting ? "GÃ¼ncelleniyor..." : "Åifreyi GÃ¼ncelle"}
+              {isSubmitting ? "Güncelleniyor..." : "Şifreyi Güncelle"}
             </Button>
           </form>
         )}
@@ -113,5 +113,6 @@ export function UpdatePasswordForm() {
     </Card>
   );
 }
+
 
 

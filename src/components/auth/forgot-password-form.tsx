@@ -33,30 +33,30 @@ export function ForgotPasswordForm() {
     });
 
     if (error) {
-      toast.error("Åifre sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶nderilemedi.");
+      toast.error("Şifre sıfırlama bağlantısı gönderilemedi.");
       return;
     }
 
     setSent(true);
-    toast.success("Åifre sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶nderildi.");
+    toast.success("Şifre sıfırlama bağlantısı gönderildi.");
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Åifremi Unuttum</CardTitle>
+        <CardTitle>Şifremi Unuttum</CardTitle>
         <CardDescription>
-          HesabÄ±nÄ±za baÄŸlÄ± e-posta adresine gÃ¼venli bir sÄ±fÄ±rlama baÄŸlantÄ±sÄ± gÃ¶ndereceÄŸiz.
+          Hesabınıza bağlı e-posta adresine güvenli bir sıfırlama bağlantısı göndereceğiz.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {sent ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Hesap bulunuyorsa e-posta gÃ¶nderildi. Gelen kutunuzu ve spam klasÃ¶rÃ¼nÃ¼ kontrol edin.
+              Hesap bulunuyorsa e-posta gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.
             </p>
             <Button asChild variant="outline" className="w-full">
-              <Link href="/giris">GiriÅŸ sayfasÄ±na dÃ¶n</Link>
+              <Link href="/giris">Giriş sayfasına dön</Link>
             </Button>
           </div>
         ) : (
@@ -74,10 +74,10 @@ export function ForgotPasswordForm() {
               )}
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "GÃ¶nderiliyor..." : "SÄ±fÄ±rlama BaÄŸlantÄ±sÄ± GÃ¶nder"}
+              {isSubmitting ? "Gönderiliyor..." : "Sıfırlama Bağlantısı Gönder"}
             </Button>
             <Button asChild variant="ghost" className="w-full">
-              <Link href="/giris">GiriÅŸ sayfasÄ±na dÃ¶n</Link>
+              <Link href="/giris">Giriş sayfasına dön</Link>
             </Button>
           </form>
         )}
@@ -85,5 +85,6 @@ export function ForgotPasswordForm() {
     </Card>
   );
 }
+
 
 

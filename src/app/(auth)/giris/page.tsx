@@ -31,7 +31,7 @@ export default function GirisPage() {
       if (error) throw error;
       router.push("/dashboard");
     } catch (err: any) {
-      toast.error(err.message ?? "GiriÅŸ sÄ±rasÄ±nda bir hata oluÅŸtu.");
+      toast.error(err.message ?? "Giriş sırasında bir hata oluştu.");
     }
   }
 
@@ -42,13 +42,13 @@ export default function GirisPage() {
           <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary text-primary-foreground mb-3">
             <HardHat className="h-5.5 w-5.5" />
           </div>
-          <h1 className="text-lg font-semibold text-foreground">Åantiye YÃ¶netim Sistemi</h1>
-          <p className="text-sm text-muted-foreground">HesabÄ±nÄ±za giriÅŸ yapÄ±n</p>
+          <h1 className="text-lg font-semibold text-foreground">Şantiye Yönetim Sistemi</h1>
+          <p className="text-sm text-muted-foreground">Hesabınıza giriş yapın</p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>GiriÅŸ Yap</CardTitle>
+            <CardTitle>Giriş Yap</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -59,25 +59,25 @@ export default function GirisPage() {
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="password">Åifre</Label>
+                  <Label htmlFor="password">Şifre</Label>
                   <Link
                     href="/sifremi-unuttum"
                     className="text-xs font-medium text-primary hover:underline"
                   >
-                    Åifremi unuttum
+                    Şifremi unuttum
                   </Link>
                 </div>
                 <Input id="password" type="password" {...register("password")} />
                 {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
               </div>
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "GiriÅŸ yapÄ±lÄ±yor..." : "GiriÅŸ Yap"}
+                {isSubmitting ? "Giriş yapılıyor..." : "Giriş Yap"}
               </Button>
             </form>
             <p className="text-sm text-muted-foreground text-center mt-4">
-              HesabÄ±nÄ±z yok mu?{" "}
+              Hesabınız yok mu?{" "}
               <Link href="/kayit" className="text-primary font-medium hover:underline">
-                KayÄ±t olun
+                Kayıt olun
               </Link>
             </p>
           </CardContent>
@@ -86,5 +86,6 @@ export default function GirisPage() {
     </div>
   );
 }
+
 
 

@@ -25,7 +25,7 @@ function compare(row: Row, filter: Filter): boolean {
 
 async function rowsFor(db: D1Database, table: string): Promise<Row[]> {
   if (table === "profiles") {
-    const users = await db.prepare("SELECT id,email,full_name,role,is_approved,approved_by,approved_at,created_at,updated_at FROM app_users").all<Row>();
+    const users = await db.prepare("SELECT id,email,full_name,phone,role,is_approved,approved_by,approved_at,created_at,updated_at FROM app_users").all<Row>();
     return users.results;
   }
   const result = await db.prepare("SELECT id,data,created_at,updated_at FROM app_records WHERE table_name=?").bind(table).all<{ id: string; data: string; created_at: string; updated_at: string }>();

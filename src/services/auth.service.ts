@@ -3,7 +3,7 @@ import { PERMISSION_KEYS, PermissionKey, Profile, UserPermission, UserRole } fro
 const roleFromDb: Record<string, UserRole> = { site_chief: "site_manager", company_manager: "company_officer", accounting: "accounting", pending: "company_officer" };
 const roleToDb: Record<string, string> = { company_officer: "company_manager", accounting: "accounting" };
 function split(fullName: string | null): [string,string] { const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean); return [parts.shift() ?? "", parts.join(" ")]; }
-function profile(row: any): Profile { const [firstName,lastName] = split(row.full_name); return { id: row.id, firstName, lastName, phone: "", email: row.email ?? "", avatarUrl: row.avatar_path, role: roleFromDb[row.role] ?? "company_officer", approvalStatus: row.is_approved ? "approved" : "pending", isActive: row.is_approved, approvedBy: row.approved_by, approvedAt: row.approved_at, lastLoginAt: null, createdAt: row.created_at, updatedAt: row.updated_at }; }
+function profile(row: any): Profile { const [firstName,lastName] = split(row.full_name); return { id: row.id, firstName, lastName, phone: row.phone ?? "", email: row.email ?? "", avatarUrl: row.avatar_path, role: roleFromDb[row.role] ?? "company_officer", approvalStatus: row.is_approved ? "approved" : "pending", isActive: row.is_approved, approvedBy: row.approved_by, approvedAt: row.approved_at, lastLoginAt: null, createdAt: row.created_at, updatedAt: row.updated_at }; }
 const moduleKeys: Record<string, PermissionKey[]> = { projects: PERMISSION_KEYS.filter(k=>k.startsWith("projects.")), work_plans: PERMISSION_KEYS.filter(k=>k.startsWith("work_plans.")), personnel: [...PERMISSION_KEYS.filter(k=>k.startsWith("personnel.")),...PERMISSION_KEYS.filter(k=>k.startsWith("teams."))], attendance: PERMISSION_KEYS.filter(k=>k.startsWith("attendance.")), productions: PERMISSION_KEYS.filter(k=>k.startsWith("productions.")), vehicles: PERMISSION_KEYS.filter(k=>k.startsWith("vehicles.")), inventory: PERMISSION_KEYS.filter(k=>k.startsWith("inventory.")), custody: PERMISSION_KEYS.filter(k=>k.startsWith("assignments.")) };
 function permissions(row: any, userId: string): UserPermission[] { const result: UserPermission[] = []; for (const [module, keys] of Object.entries(moduleKeys)) if (row?.[`${module}_write`]) for (const key of keys) if (!key.endsWith(".view")) result.push({ id: `${userId}-${key}`, userId, permissionKey: key, effect: "allow", grantedBy: row.updated_by ?? "", createdAt: row.updated_at ?? "", updatedAt: row.updated_at ?? "" }); return result; }
 export const authService = {
@@ -31,4 +31,3 @@ export const authService = {
     return data.signedUrl;
   },
 };
-
