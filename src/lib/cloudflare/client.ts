@@ -2,6 +2,19 @@ type Filter = { op: string; column: string; value?: unknown; extra?: unknown };
 type RequestSpec = { table?: string; operation: string; select?: string; values?: unknown; filters?: Filter[]; orders?: Array<{ column: string; ascending: boolean }>; limit?: number; range?: [number, number]; rpc?: string; params?: Record<string, unknown>; count?: string };
 type Result<T = any> = { data: T | null; error: { message: string; code: string } | null; count?: number | null };
 
+async function derivePasswordCredential(email: string, password: string) {
+  const normalizedEmail = email.trim().toLocaleLowerCase("tr");
+  const encoder = new TextEncoder();
+  const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt: encoder.encode(`santiye-auth-v1:${normalizedEmail}`),
+    iterations: 210_000,
+    hash: "SHA-256",
+  }, material, 256);
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function request<T>(path: string, body?: unknown, method = "POST"): Promise<Result<T>> {
   try {
     const response = await fetch(path, { method, credentials: "include", headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -57,18 +70,29 @@ export function createCloudflareClient() {
     rpc<T = any>(name: string, params: Record<string, unknown> = {}) { return request<T>("/api/data", { operation: "rpc", rpc: name, params }); },
     auth: {
       async getUser() { const result = await request<{ user: any }>("/api/auth/session", undefined, "GET"); return { data: { user: result.data?.user ?? null }, error: result.error }; },
-      async signInWithPassword(values: { email: string; password: string }) { const result = await request("/api/auth/login", values); return { data: result.data, error: result.error }; },
+      async signInWithPassword(values: { email: string; password: string }) {
+        const password = await derivePasswordCredential(values.email, values.password);
+        const result = await request("/api/auth/login", { email: values.email, password });
+        return { data: result.data, error: result.error };
+      },
       async signUp(values: { email: string; password: string; options?: { data?: Record<string, unknown> } }) {
         const result = await request<{ user: { id: string; email: string }; isFirstUser: boolean }>("/api/auth/register", {
           email: values.email,
-          password: values.password,
+          password: await derivePasswordCredential(values.email, values.password),
           fullName: values.options?.data?.full_name,
           phone: values.options?.data?.phone,
         });
         return { data: result.data, error: result.error };
       },
       async signOut() { const result = await request("/api/auth/logout", {}); return { error: result.error }; },
-      async updateUser(values: { password?: string }) { const result = await request("/api/auth/password", values); return { data: result.data, error: result.error }; },
+      async updateUser(values: { password?: string }) {
+        if (!values.password) return { data: null, error: { message: "Yeni şifre gereklidir.", code: "PASSWORD_REQUIRED" } };
+        const session = await request<{ user: { email?: string } | null }>("/api/auth/session", undefined, "GET");
+        const email = session.data?.user?.email;
+        if (!email) return { data: null, error: { message: "Oturum bulunamadı.", code: "SESSION_REQUIRED" } };
+        const result = await request("/api/auth/password", { password: await derivePasswordCredential(email, values.password) });
+        return { data: result.data, error: result.error };
+      },
       async resetPasswordForEmail(email: string, _options?: unknown) { const result = await request("/api/auth/reset", { email }); return { data: result.data, error: result.error }; },
       async exchangeCodeForSession(_code: string) { return { data: null, error: null }; },
     },

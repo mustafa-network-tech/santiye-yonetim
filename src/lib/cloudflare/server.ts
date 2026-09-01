@@ -28,10 +28,8 @@ export function randomToken() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function hashPassword(password: string, salt = randomToken().slice(0, 32)) {
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 210_000, hash: "SHA-256" }, material, 256);
-  return { salt, hash: Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, "0")).join("") };
+export async function hashPassword(passwordCredential: string, salt = randomToken().slice(0, 32)) {
+  return { salt, hash: await sha256(`${salt}:${passwordCredential}`) };
 }
 
 export async function verifyPassword(password: string, salt: string, expected: string) {

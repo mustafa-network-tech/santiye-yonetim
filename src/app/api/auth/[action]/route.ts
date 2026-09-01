@@ -29,7 +29,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     try {
       await db.prepare("INSERT INTO app_users(id,email,password_hash,password_salt,full_name,phone,role,is_approved,approved_at) VALUES(?,?,?,?,?,?,?,?,?)")
         .bind(id, email, password.hash, password.salt, fullName, phone, isFirstUser ? "site_chief" : "pending", isFirstUser ? 1 : 0, isFirstUser ? new Date().toISOString() : null).run();
-    } catch { return NextResponse.json({ error: "Bu e-posta zaten kayıtlı" }, { status: 409 }); }
+    } catch (error) {
+      console.error("Kullanıcı kaydı oluşturulamadı", error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("UNIQUE") || message.includes("app_users.email")) {
+        return NextResponse.json({ error: "Bu e-posta zaten kayıtlı." }, { status: 409 });
+      }
+      return NextResponse.json({ error: "Kayıt oluşturulamadı. Lütfen tekrar deneyin.", code: "REGISTER_FAILED" }, { status: 500 });
+    }
     const payload = { data: { user: { id, email }, isFirstUser } };
     if (!isFirstUser) return NextResponse.json(payload);
     const token = randomToken();
